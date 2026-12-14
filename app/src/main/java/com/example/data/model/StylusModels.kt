@@ -328,6 +328,7 @@ enum class LabWorkspaceMode(val label: String) {
     NEXT_LEVEL_DIAGNOSTIC("Next-Level Lab"),
     MICRO_100_SUITE("100 Micro"),
     IPAD_PENCIL_PRO_LAB("iPad Pencil Pro"),
+    EMR_SYNTH_LAB("EMR Synth"),
     TOUCH_TO_VISUAL_LATENCY("Touch->Visual ms"),
     HOVER_TILT_LAB("Hover Z & Tilt"),
     AIR_ACTIONS_VALIDATOR("Air & BT Test"),
@@ -952,6 +953,51 @@ data class IPadPencilProState(
     val lastPredictionErrorPx: Float = 0f,
     val strokeCount: Int = 0,
     val trajectoryPoints: List<IPadPredictedPoint> = emptyList()
+)
+
+enum class SynthWaveform(val label: String) {
+    SINE_THEREMIN("Theremin Sine"),
+    HARMONIC_BRASS("Harmonic Brass"),
+    TILT_FM_BELL("Tilt FM Bell"),
+    CYBER_SAW("Cyber Saw")
+}
+
+enum class SynthScale(val label: String) {
+    PENTATONIC("Pentatonic"),
+    CYBER_DORIAN("Cyber Dorian"),
+    CHROMATIC("Chromatic"),
+    CONTINUOUS("Fretless Glide")
+}
+
+data class SynthNoteDot(
+    val normX: Float,
+    val normY: Float,
+    val frequencyHz: Float,
+    val noteName: String,
+    val pressure: Float,
+    val isHover: Boolean
+)
+
+data class EmrSynthState(
+    val waveform: SynthWaveform = SynthWaveform.SINE_THEREMIN,
+    val scale: SynthScale = SynthScale.PENTATONIC,
+    val audioEnabled: Boolean = true,
+    val chordHoldActive: Boolean = false,
+    val isPlaying: Boolean = false,
+    val isHoverVoice: Boolean = false,
+    val currentFrequencyHz: Float = 440f,
+    val currentNoteName: String = "A4",
+    val lfoVibratoHz: Float = 0f,
+    val fmHarmonicIndex: Float = 0f,
+    val gainLevel: Float = 0f,
+    val cursorNormX: Float = 0.5f,
+    val cursorNormY: Float = 0.5f,
+    val waveformPreview: List<Float> = List(72) { 0f },
+    val recentNotes: List<SynthNoteDot> = emptyList(),
+    val peakFrequencyHz: Float = 0f,
+    val minFrequencyHz: Float = 0f,
+    val totalSynthFrames: Int = 0,
+    val statusLabel: String = "Hover or draw on the Sonic Pad to play S Pen EMR notes"
 )
 
 

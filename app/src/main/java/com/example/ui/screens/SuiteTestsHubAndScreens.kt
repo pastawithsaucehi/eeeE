@@ -105,6 +105,7 @@ fun TestsArenaBottomTabScreen(
     burstSpeedTestState: BurstSpeedTestState,
     suiteTestsProgress: Map<LabWorkspaceMode, DynamicSuiteTestProgress>,
     onLaunchTestMode: (LabWorkspaceMode) -> Unit,
+    basicModeEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -150,13 +151,19 @@ fun TestsArenaBottomTabScreen(
         }
     }
 
-    val allSummaries = SuiteTestCatalog.allTests.map { it to summaryFor(it) }
+    val visibleSuiteTests = if (basicModeEnabled) {
+        SuiteTestCatalog.allTests.take(5)
+    } else {
+        SuiteTestCatalog.allTests
+    }
+    val totalSuiteCount = visibleSuiteTests.size.coerceAtLeast(1)
+    val allSummaries = visibleSuiteTests.map { it to summaryFor(it) }
     val doneCount = allSummaries.count { it.second.completed }
     val activeScores = allSummaries.filter { it.second.score > 0 }.map { it.second.score }
     val avgScore = if (activeScores.isEmpty()) 0 else activeScores.average().toInt()
     val nextUntested = allSummaries.firstOrNull { !it.second.completed }?.first?.mode ?: LabWorkspaceMode.CALIBRATING
 
-    val filtered = if (selectedCategory == SuiteTestCategory.ALL) {
+    val filtered = if (basicModeEnabled || selectedCategory == SuiteTestCategory.ALL) {
         allSummaries
     } else {
         allSummaries.filter { it.first.category == selectedCategory }
@@ -171,9 +178,9 @@ fun TestsArenaBottomTabScreen(
     ) {
         item {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.5.dp, primary.copy(alpha = 0.78f)),
+                border = BorderStroke(1.5.dp, primary.copy(alpha = 0.72f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -197,11 +204,15 @@ fun TestsArenaBottomTabScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "30-Test Diagnostic Suite",
+                                text = if (basicModeEnabled) "5-Test Essential Suite" else "30-Test Diagnostic Suite",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "Hardware, digitizer, protector, magnet, Note edges & prediction",
+                                text = if (basicModeEnabled) {
+                                    "Simple S Pen checks: calibration, audit, palm, tilt & speed"
+                                } else {
+                                    "Hardware, digitizer, protector, magnet, Note edges & prediction"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -209,18 +220,18 @@ fun TestsArenaBottomTabScreen(
                             )
                         }
                         StatusBadge(
-                            text = "$doneCount / 30 DONE",
-                            color = if (doneCount == 30) secondary else primary
+                            text = "$doneCount / $totalSuiteCount DONE",
+                            color = if (doneCount == totalSuiteCount) secondary else primary
                         )
                     }
 
                     LinearProgressIndicator(
-                        progress = { (doneCount / 30f).coerceIn(0f, 1f) },
+                        progress = { (doneCount / totalSuiteCount.toFloat()).coerceIn(0f, 1f) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(7.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = if (doneCount == 30) secondary else primary,
+                        color = if (doneCount == totalSuiteCount) secondary else primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
 
@@ -231,13 +242,13 @@ fun TestsArenaBottomTabScreen(
                     ) {
                         Text(
                             text = if (activeScores.isEmpty()) "TAP ANY CARD BELOW TO START"
-                            else "AVG SUITE SCORE: $avgScore% • ${activeScores.size}/30 SCORED",
+                            else "AVG SUITE SCORE: $avgScore% • ${activeScores.size}/$totalSuiteCount SCORED",
                             style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                             color = if (activeScores.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else secondary
                         )
                         Button(
                             onClick = { onLaunchTestMode(nextUntested) },
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .height(34.dp)
@@ -246,7 +257,7 @@ fun TestsArenaBottomTabScreen(
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (doneCount >= 30) "Re-Run #1" else "Next Test",
+                                text = if (doneCount >= totalSuiteCount) "Re-Run #1" else "Next Test",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                             )
                         }
@@ -255,131 +266,133 @@ fun TestsArenaBottomTabScreen(
             }
         }
 
-        // Quick Launcher to 100 Super-Little Micro-Tests Matrix
-        item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = secondary.copy(alpha = 0.14f),
-                border = BorderStroke(1.2.dp, secondary.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onLaunchTestMode(LabWorkspaceMode.MICRO_100_SUITE) }
-                    .testTag("suite_open_micro_100_button")
-            ) {
-                Row(
+        if (!basicModeEnabled) {
+            // Quick Launcher to 100 Super-Little Micro-Tests Matrix
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = secondary.copy(alpha = 0.14f),
+                    border = BorderStroke(1.2.dp, secondary.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onLaunchTestMode(LabWorkspaceMode.MICRO_100_SUITE) }
+                        .testTag("suite_open_micro_100_button")
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "100 Super-Little Micro-Tests Matrix",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = secondary
-                        )
-                        Text(
-                            text = "10×10 LED Hardware Matrix (μT-001..100 across Force, Hover, Tilt, Heatmap & CRC)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Open 100 Micro-Tests",
-                        tint = secondary
-                    )
-                }
-            }
-        }
-
-        // Quick Launcher to iPad Pencil Pro & M2/M4 Hover Testing Mode
-        item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = VioletTilt.copy(alpha = 0.14f),
-                border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onLaunchTestMode(LabWorkspaceMode.IPAD_PENCIL_PRO_LAB) }
-                    .testTag("suite_open_ipad_pro_button")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "iPad Pencil Pro & M2/M4 Hover Lab",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = VioletTilt
-                        )
-                        Text(
-                            text = "Hover Distance Preview, Squeeze/Barrel Roll/Double-Tap, Haptic & Predicted Overlay",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Open iPad Pencil Pro Lab",
-                        tint = VioletTilt
-                    )
-                }
-            }
-        }
-
-        // Category Filter Row
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SuiteTestCategory.entries.forEach { cat ->
-                    val selected = selectedCategory == cat
-                    val chipAccent = when (cat) {
-                        SuiteTestCategory.ALL -> primary
-                        SuiteTestCategory.PRECISION -> VioletTilt
-                        SuiteTestCategory.SPEED -> secondary
-                        SuiteTestCategory.HARDWARE -> tertiary
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (selected) chipAccent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            width = if (selected) 1.4.dp else 1.dp,
-                            color = if (selected) chipAccent else outline.copy(alpha = 0.55f)
-                        ),
+                    Row(
                         modifier = Modifier
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { selectedCategory = cat }
-                            .testTag("suite_filter_${cat.name.lowercase()}")
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = cat.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (selected) chipAccent else MaterialTheme.colorScheme.onSurface
+                                text = "100 Super-Little Micro-Tests Matrix",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = secondary
                             )
+                            Text(
+                                text = "10×10 LED Hardware Matrix (μT-001..100 across Force, Hover, Tilt, Heatmap & CRC)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open 100 Micro-Tests",
+                            tint = secondary
+                        )
+                    }
+                }
+            }
+
+            // Quick Launcher to iPad Pencil Pro & M2/M4 Hover Testing Mode
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = VioletTilt.copy(alpha = 0.14f),
+                    border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onLaunchTestMode(LabWorkspaceMode.IPAD_PENCIL_PRO_LAB) }
+                        .testTag("suite_open_ipad_pro_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "iPad Pencil Pro & M2/M4 Hover Lab",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = VioletTilt
+                            )
+                            Text(
+                                text = "Hover Distance Preview, Squeeze/Barrel Roll/Double-Tap, Haptic & Predicted Overlay",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open iPad Pencil Pro Lab",
+                            tint = VioletTilt
+                        )
+                    }
+                }
+            }
+
+            // Category Filter Row
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SuiteTestCategory.entries.forEach { cat ->
+                        val selected = selectedCategory == cat
+                        val chipAccent = when (cat) {
+                            SuiteTestCategory.ALL -> primary
+                            SuiteTestCategory.PRECISION -> VioletTilt
+                            SuiteTestCategory.SPEED -> secondary
+                            SuiteTestCategory.HARDWARE -> tertiary
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) chipAccent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.4.dp else 1.dp,
+                                color = if (selected) chipAccent else outline.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { selectedCategory = cat }
+                                .testTag("suite_filter_${cat.name.lowercase()}")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = cat.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) chipAccent else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }

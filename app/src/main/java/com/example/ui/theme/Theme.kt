@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 
 enum class LabVisualMode {
     STANDARD,
+    BASIC,
     COMPLEX,
     SUPER_COMPLEX,
     HAYMAN,
@@ -177,6 +178,40 @@ private val LiquidGlassLightColorScheme = lightColorScheme(
     outline = Color(0xFF79AED9)
 )
 
+private val BasicDarkColorScheme = darkColorScheme(
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF06131F),
+    primaryContainer = Color(0xFF0C3654),
+    onPrimaryContainer = Color(0xFFE0F2FE),
+    secondary = Color(0xFF34D399),
+    onSecondary = Color(0xFF042117),
+    secondaryContainer = Color(0xFF093D2D),
+    onSecondaryContainer = Color(0xFFD1FAE5),
+    tertiary = Color(0xFFFBBF24),
+    onTertiary = Color(0xFF241802),
+    tertiaryContainer = Color(0xFF452E05),
+    onTertiaryContainer = Color(0xFFFEF3C7),
+    error = CoralSpike,
+    onError = Color.White,
+    errorContainer = CoralSpikeDim,
+    onErrorContainer = CoralSpike,
+    background = Color(0xFF090E16),
+    onBackground = LabTextPrimary,
+    surface = Color(0xFF101826),
+    onSurface = LabTextPrimary,
+    surfaceVariant = Color(0xFF182438),
+    onSurfaceVariant = LabTextSecondary,
+    outline = Color(0xFF2A3B55)
+)
+
+private val LabStudioShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp)
+)
+
 private val LiquidGlassShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
@@ -226,6 +261,7 @@ fun SPenLabTheme(
             LabVisualMode.SUPER_COMPLEX -> SuperComplexDarkColorScheme
             LabVisualMode.COMPLEX -> ComplexDarkColorScheme
             LabVisualMode.LIQUID_GLASS -> LiquidGlassDarkColorScheme
+            LabVisualMode.BASIC -> BasicDarkColorScheme
             LabVisualMode.STANDARD -> LabDarkColorScheme
         }
     } else {
@@ -245,7 +281,7 @@ fun SPenLabTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
-        shapes = if (liquidGlassEnabled || visualMode == LabVisualMode.LIQUID_GLASS) LiquidGlassShapes else MaterialTheme.shapes,
+        shapes = if (liquidGlassEnabled || visualMode == LabVisualMode.LIQUID_GLASS) LiquidGlassShapes else LabStudioShapes,
         content = content
     )
 }

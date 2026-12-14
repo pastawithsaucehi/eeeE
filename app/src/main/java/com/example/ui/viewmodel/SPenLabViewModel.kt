@@ -38,6 +38,7 @@ import com.example.data.model.DeviceResponseSnapshot
 import com.example.data.model.DynamicSuiteTestProgress
 import com.example.data.model.DynamicsSamplePoint
 import com.example.data.model.EmfTelemetrySnapshot
+import com.example.data.model.EmrSynthState
 import com.example.data.model.GyroSamplePoint
 import com.example.data.model.HaymanTelemetryState
 import com.example.data.model.HoverTiltLabState
@@ -75,6 +76,9 @@ import com.example.data.model.StylusToolKind
 import com.example.data.model.SubsystemCategory
 import com.example.data.model.SubsystemHubState
 import com.example.data.model.SuperComplexTelemetryState
+import com.example.data.model.SynthNoteDot
+import com.example.data.model.SynthScale
+import com.example.data.model.SynthWaveform
 import com.example.data.model.TimedAuditState
 import com.example.data.model.TouchToVisualSample
 import com.example.data.model.TouchToVisualState
@@ -85,6 +89,7 @@ import com.example.data.repository.TestSessionRepository
 import com.example.hardware.BluetoothSPenInspector
 import com.example.hardware.CanvasHeatmapAccumulator
 import com.example.hardware.DeviceInspector
+import com.example.hardware.EmrAudioSynthEngine
 import com.example.hardware.Micro100TestTracker
 import com.example.hardware.MotionTelemetryProcessor
 import com.example.hardware.ReportExporter
@@ -161,23 +166,32 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     )
     val liquidGlassEnabled: StateFlow<Boolean> = _liquidGlassEnabled.asStateFlow()
 
+    private val _basicModeEnabled = MutableStateFlow(prefs.getBoolean("basic_mode_enabled", false))
+    val basicModeEnabled: StateFlow<Boolean> = _basicModeEnabled.asStateFlow()
+
     private val _complexTestingEnabled = MutableStateFlow(
-        prefs.getBoolean("complex_testing", false) || prefs.getBoolean("super_complex_mode", false)
+        !_basicModeEnabled.value && (prefs.getBoolean("complex_testing", false) || prefs.getBoolean("super_complex_mode", false))
     )
     val complexTestingEnabled: StateFlow<Boolean> = _complexTestingEnabled.asStateFlow()
 
-    private val _superComplexModeEnabled = MutableStateFlow(prefs.getBoolean("super_complex_mode", false))
+    private val _superComplexModeEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("super_complex_mode", false)
+    )
     val superComplexModeEnabled: StateFlow<Boolean> = _superComplexModeEnabled.asStateFlow()
 
     private val _haymanModeEnabled = MutableStateFlow(
-        prefs.getBoolean("hayman_mode", false) || prefs.getBoolean("android_8_11_hayman_mode", false)
+        !_basicModeEnabled.value && (prefs.getBoolean("hayman_mode", false) || prefs.getBoolean("android_8_11_hayman_mode", false))
     )
     val haymanModeEnabled: StateFlow<Boolean> = _haymanModeEnabled.asStateFlow()
 
-    private val _android8To11HaymanEnabled = MutableStateFlow(prefs.getBoolean("android_8_11_hayman_mode", false))
+    private val _android8To11HaymanEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("android_8_11_hayman_mode", false)
+    )
     val android8To11HaymanEnabled: StateFlow<Boolean> = _android8To11HaymanEnabled.asStateFlow()
 
-    private val _calibrationModeEnabled = MutableStateFlow(prefs.getBoolean("calibration_mode", false))
+    private val _calibrationModeEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("calibration_mode", false)
+    )
     val calibrationModeEnabled: StateFlow<Boolean> = _calibrationModeEnabled.asStateFlow()
 
     private val _uiLayoutStyle = MutableStateFlow(
@@ -361,6 +375,12 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
     private val _iPadPencilProState = MutableStateFlow(IPadPencilProState())
     val iPadPencilProState: StateFlow<IPadPencilProState> = _iPadPencilProState.asStateFlow()
+
+    private val emrAudioPlayer = EmrAudioSynthEngine.LiveAudioPlayer(viewModelScope)
+    private val synthNotesDeque = ArrayDeque<SynthNoteDot>(48)
+    private var synthFrameCounter: Int = 0
+    private val _emrSynthState = MutableStateFlow(EmrSynthState())
+    val emrSynthState: StateFlow<EmrSynthState> = _emrSynthState.asStateFlow()
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -571,14 +591,19 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: LabTab) {
+        val targetTab = if (_basicModeEnabled.value && tab !in BASIC_ALLOWED_TABS) {
+            LabTab.CANVAS
+        } else {
+            tab
+        }
         _workspaceMode.value = LabWorkspaceMode.BENCH
-        _currentTab.value = tab
-        if (tab == LabTab.AIR_BLUETOOTH) {
+        _currentTab.value = targetTab
+        if (targetTab == LabTab.AIR_BLUETOOTH) {
             refreshBluetoothStatus()
         } else {
             bluetoothInspector.stopBleScan()
         }
-        if (tab == LabTab.WACOM_ENG || tab == LabTab.SUBSYSTEM_HUB) {
+        if (targetTab == LabTab.WACOM_ENG || targetTab == LabTab.SUBSYSTEM_HUB) {
             _axisCapabilities.value = DeviceInspector.inspectStylusAxisCapabilities()
             _superComplexState.value = _superComplexState.value.copy(
                 sensorMatrix = DeviceInspector.inspectHardwareSensors(getApplication())
@@ -592,6 +617,11 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
             _statusBanner.value = "Enable Super Complex Mode in Settings to unlock Next-Level Diagnostic Lab."
             return
         }
+        if (_basicModeEnabled.value && mode !in BASIC_ALLOWED_WORKSPACE_MODES) {
+            _workspaceMode.value = LabWorkspaceMode.BENCH
+            _statusBanner.value = "Basic Mode active: turn off Basic Mode in Settings for advanced labs."
+            return
+        }
         _workspaceMode.value = mode
         if (mode == LabWorkspaceMode.STATUS ||
             mode == LabWorkspaceMode.AIR_ACTIONS_VALIDATOR ||
@@ -600,6 +630,9 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
             refreshBluetoothStatus()
         } else {
             bluetoothInspector.stopBleScan()
+        }
+        if (mode != LabWorkspaceMode.EMR_SYNTH_LAB && !_emrSynthState.value.chordHoldActive) {
+            emrAudioPlayer.silence()
         }
         if (mode == LabWorkspaceMode.CALIBRATING && !_activeCalibrationWizard.value.isRunning) {
             _activeCalibrationWizard.value = _activeCalibrationWizard.value.copy(
@@ -1396,7 +1429,54 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         updateSensorRegistration()
     }
 
+    fun setBasicMode(enabled: Boolean) {
+        _basicModeEnabled.value = enabled
+        val editor = prefs.edit().putBoolean("basic_mode_enabled", enabled)
+        if (enabled) {
+            _complexTestingEnabled.value = false
+            _superComplexModeEnabled.value = false
+            _haymanModeEnabled.value = false
+            _android8To11HaymanEnabled.value = false
+            _calibrationModeEnabled.value = false
+            editor.putBoolean("complex_testing", false)
+                .putBoolean("super_complex_mode", false)
+                .putBoolean("hayman_mode", false)
+                .putBoolean("android_8_11_hayman_mode", false)
+                .putBoolean("calibration_mode", false)
+            if (_sensorsSubMode.value == SensorsSubMode.COMPLEX_DIAGNOSTICS) {
+                _sensorsSubMode.value = SensorsSubMode.PRESSURE_4096
+            }
+            _canvasHeatmapState.value = heatmapAccumulator.buildSnapshot(CanvasHeatmapMode.OFF)
+            if (_currentTab.value !in BASIC_ALLOWED_TABS ||
+                (_note8ModeEnabled.value && _currentTab.value == LabTab.AIR_BLUETOOTH)
+            ) {
+                _currentTab.value = LabTab.CANVAS
+            }
+            if (_workspaceMode.value !in BASIC_ALLOWED_WORKSPACE_MODES) {
+                _workspaceMode.value = LabWorkspaceMode.BENCH
+            }
+            if (_workspaceMode.value == LabWorkspaceMode.BENCH && !_emrSynthState.value.chordHoldActive) {
+                emrAudioPlayer.silence()
+            }
+        }
+        editor.commit()
+        updateSensorRegistration()
+        _haymanState.value = _haymanState.value.copy(
+            highRateImuActive = _haymanModeEnabled.value && imuActive,
+            legacyAndroid8To11Mode = _android8To11HaymanEnabled.value && _haymanModeEnabled.value
+        )
+        _statusBanner.value = if (enabled) {
+            "Basic Mode ON: complex tools cleared, simple modes & 5 core tests active."
+        } else {
+            "Basic Mode OFF: full 30-test suite & engineering labs restored."
+        }
+    }
+
     fun setComplexTesting(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
         _complexTestingEnabled.value = enabled
         prefs.edit().putBoolean("complex_testing", enabled).commit()
         if (!enabled && _superComplexModeEnabled.value) {
@@ -1421,6 +1501,10 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setSuperComplexMode(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
         _superComplexModeEnabled.value = enabled
         prefs.edit().putBoolean("super_complex_mode", enabled).commit()
         if (enabled) {
@@ -1443,6 +1527,10 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setHaymanMode(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
         _haymanModeEnabled.value = enabled
         prefs.edit().putBoolean("hayman_mode", enabled).commit()
         if (!enabled && _android8To11HaymanEnabled.value) {
@@ -1471,6 +1559,10 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setAndroid8To11HaymanMode(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
         _android8To11HaymanEnabled.value = enabled
         prefs.edit().putBoolean("android_8_11_hayman_mode", enabled).commit()
         if (enabled) {
@@ -1493,6 +1585,10 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setCalibrationMode(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
         _calibrationModeEnabled.value = enabled
         prefs.edit().putBoolean("calibration_mode", enabled).commit()
         if (enabled) {
@@ -2095,6 +2191,7 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         resetNextLevelDiagnostic()
         resetMicro100Suite()
         resetIPadPencilProLab()
+        resetEmrSynthLab()
         clearCanvas()
     }
 
@@ -3424,6 +3521,302 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun selectSynthWaveform(waveform: SynthWaveform) {
+        val st = _emrSynthState.value
+        val preview = EmrAudioSynthEngine.generatePreviewSamples(
+            waveform = waveform,
+            frequencyHz = st.currentFrequencyHz,
+            pressure = st.gainLevel.coerceAtLeast(0.4f),
+            tiltDeg = st.fmHarmonicIndex * 40f,
+            chordHold = st.chordHoldActive
+        )
+        _emrSynthState.value = st.copy(
+            waveform = waveform,
+            waveformPreview = preview,
+            statusLabel = "Waveform switched to ${waveform.label}"
+        )
+    }
+
+    fun selectSynthScale(scale: SynthScale) {
+        val st = _emrSynthState.value
+        val pitch = EmrAudioSynthEngine.mapPositionToPitch(st.cursorNormX, st.cursorNormY, scale)
+        _emrSynthState.value = st.copy(
+            scale = scale,
+            currentFrequencyHz = pitch.frequencyHz,
+            currentNoteName = pitch.noteName,
+            statusLabel = "Scale set to ${scale.label}"
+        )
+    }
+
+    fun toggleSynthAudio() {
+        val st = _emrSynthState.value
+        val next = !st.audioEnabled
+        if (!next) {
+            emrAudioPlayer.silence()
+        } else if (st.chordHoldActive) {
+            emrAudioPlayer.updateVoice(
+                frequencyHz = st.currentFrequencyHz,
+                gain = st.gainLevel.coerceAtLeast(0.35f),
+                pressure = 0.6f,
+                tiltDeg = st.fmHarmonicIndex * 40f,
+                waveform = st.waveform,
+                chordHold = true,
+                enabled = true
+            )
+        }
+        _emrSynthState.value = st.copy(
+            audioEnabled = next,
+            statusLabel = if (next) "Audio synthesizer active" else "Visual-only oscilloscope mode"
+        )
+    }
+
+    fun toggleSynthChordHold() {
+        val st = _emrSynthState.value
+        val next = !st.chordHoldActive
+        if (!next) {
+            emrAudioPlayer.silence()
+        } else if (st.audioEnabled) {
+            emrAudioPlayer.updateVoice(
+                frequencyHz = st.currentFrequencyHz,
+                gain = st.gainLevel.coerceAtLeast(0.35f),
+                pressure = 0.65f,
+                tiltDeg = st.fmHarmonicIndex * 40f,
+                waveform = st.waveform,
+                chordHold = true,
+                enabled = true
+            )
+        }
+        val preview = EmrAudioSynthEngine.generatePreviewSamples(
+            waveform = st.waveform,
+            frequencyHz = st.currentFrequencyHz,
+            pressure = st.gainLevel.coerceAtLeast(0.45f),
+            tiltDeg = st.fmHarmonicIndex * 40f,
+            chordHold = next
+        )
+        _emrSynthState.value = st.copy(
+            chordHoldActive = next,
+            isPlaying = next,
+            waveformPreview = preview,
+            statusLabel = if (next) "Chord Latch holding ${st.currentNoteName} triad" else "Chord Latch released"
+        )
+    }
+
+    fun triggerSynthDemoPluck() {
+        val st = _emrSynthState.value
+        val nextNormX = ((st.cursorNormX + 0.19f) % 0.86f).coerceIn(0.10f, 0.94f)
+        val nextNormY = 0.42f
+        val pitch = EmrAudioSynthEngine.mapPositionToPitch(nextNormX, nextNormY, st.scale)
+        synthFrameCounter++
+        val dot = SynthNoteDot(
+            normX = nextNormX,
+            normY = nextNormY,
+            frequencyHz = pitch.frequencyHz,
+            noteName = pitch.noteName,
+            pressure = 0.72f,
+            isHover = false
+        )
+        if (synthNotesDeque.size >= 44) synthNotesDeque.removeFirst()
+        synthNotesDeque.addLast(dot)
+
+        val preview = EmrAudioSynthEngine.generatePreviewSamples(
+            waveform = st.waveform,
+            frequencyHz = pitch.frequencyHz,
+            pressure = 0.72f,
+            tiltDeg = 28f,
+            chordHold = st.chordHoldActive
+        )
+        emrAudioPlayer.updateVoice(
+            frequencyHz = pitch.frequencyHz,
+            gain = 0.65f,
+            pressure = 0.72f,
+            tiltDeg = 28f,
+            waveform = st.waveform,
+            chordHold = st.chordHoldActive,
+            enabled = st.audioEnabled
+        )
+        runCatching {
+            val app = getApplication<Application>()
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(18L)
+                }
+            }
+        }
+        _emrSynthState.value = st.copy(
+            isPlaying = true,
+            isHoverVoice = false,
+            currentFrequencyHz = pitch.frequencyHz,
+            currentNoteName = pitch.noteName,
+            gainLevel = 0.72f,
+            fmHarmonicIndex = 0.7f,
+            lfoVibratoHz = 3.2f,
+            cursorNormX = nextNormX,
+            cursorNormY = nextNormY,
+            waveformPreview = preview,
+            recentNotes = synthNotesDeque.toList(),
+            peakFrequencyHz = kotlin.math.max(st.peakFrequencyHz, pitch.frequencyHz),
+            minFrequencyHz = if (st.minFrequencyHz <= 0f) pitch.frequencyHz else kotlin.math.min(st.minFrequencyHz, pitch.frequencyHz),
+            totalSynthFrames = synthFrameCounter,
+            statusLabel = String.format(java.util.Locale.US, "Plucked %s (%.1f Hz)", pitch.noteName, pitch.frequencyHz)
+        )
+    }
+
+    fun recordEmrSynthMotionEvent(width: Float, height: Float, event: MotionEvent) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val w = width.coerceAtLeast(1f)
+        val h = height.coerceAtLeast(1f)
+        val masked = event.actionMasked
+        val st = _emrSynthState.value
+
+        if (masked == MotionEvent.ACTION_UP ||
+            masked == MotionEvent.ACTION_CANCEL ||
+            masked == MotionEvent.ACTION_HOVER_EXIT
+        ) {
+            if (!st.chordHoldActive) {
+                emrAudioPlayer.silence()
+                _emrSynthState.value = st.copy(
+                    isPlaying = false,
+                    gainLevel = 0f,
+                    statusLabel = "Ready • Hover or draw on pad to play"
+                )
+            }
+            return
+        }
+
+        val normX = (event.x / w).coerceIn(0f, 1f)
+        val normY = (event.y / h).coerceIn(0f, 1f)
+        val isHover = masked == MotionEvent.ACTION_HOVER_MOVE || masked == MotionEvent.ACTION_HOVER_ENTER
+        val sample = _currentSample.value
+        val press = if (isHover) 0.34f else sample.pressure.coerceIn(0.15f, 1f)
+        val tilt = sample.tiltDeg.coerceIn(0f, 90f)
+        val barrelLatch = (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 || st.chordHoldActive
+
+        val pitch = EmrAudioSynthEngine.mapPositionToPitch(normX, normY, st.scale)
+        synthFrameCounter++
+        val dot = SynthNoteDot(
+            normX = normX,
+            normY = normY,
+            frequencyHz = pitch.frequencyHz,
+            noteName = pitch.noteName,
+            pressure = press,
+            isHover = isHover
+        )
+        if (synthNotesDeque.size >= 44) synthNotesDeque.removeFirst()
+        synthNotesDeque.addLast(dot)
+
+        val preview = EmrAudioSynthEngine.generatePreviewSamples(
+            waveform = st.waveform,
+            frequencyHz = pitch.frequencyHz,
+            pressure = press,
+            tiltDeg = tilt,
+            chordHold = barrelLatch
+        )
+        val gain = (0.20f + press * 0.70f).coerceIn(0.15f, 0.90f)
+        val fmIdx = (tilt / 90f) * 2.2f
+        val lfo = (tilt / 90f) * 8.0f
+
+        emrAudioPlayer.updateVoice(
+            frequencyHz = pitch.frequencyHz,
+            gain = gain,
+            pressure = press,
+            tiltDeg = tilt,
+            waveform = st.waveform,
+            chordHold = barrelLatch,
+            enabled = st.audioEnabled
+        )
+
+        _emrSynthState.value = st.copy(
+            isPlaying = true,
+            isHoverVoice = isHover,
+            currentFrequencyHz = pitch.frequencyHz,
+            currentNoteName = pitch.noteName,
+            lfoVibratoHz = lfo,
+            fmHarmonicIndex = fmIdx,
+            gainLevel = gain,
+            cursorNormX = normX,
+            cursorNormY = normY,
+            waveformPreview = preview,
+            recentNotes = synthNotesDeque.toList(),
+            peakFrequencyHz = kotlin.math.max(st.peakFrequencyHz, pitch.frequencyHz),
+            minFrequencyHz = if (st.minFrequencyHz <= 0f) pitch.frequencyHz else kotlin.math.min(st.minFrequencyHz, pitch.frequencyHz),
+            totalSynthFrames = synthFrameCounter,
+            statusLabel = String.format(
+                java.util.Locale.US,
+                "%s • %s (%.1f Hz) • Tilt %.0f°",
+                if (isHover) "EMR HOVER THEREMIN" else "CONTACT SYNTH",
+                pitch.noteName,
+                pitch.frequencyHz,
+                tilt
+            )
+        )
+    }
+
+    fun resetEmrSynthLab() {
+        emrAudioPlayer.silence()
+        synthNotesDeque.clear()
+        synthFrameCounter = 0
+        _emrSynthState.value = EmrSynthState(
+            waveform = _emrSynthState.value.waveform,
+            scale = _emrSynthState.value.scale,
+            audioEnabled = _emrSynthState.value.audioEnabled
+        )
+    }
+
+    fun saveEmrSynthToLogs() {
+        val st = _emrSynthState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(
+            java.util.Locale.US,
+            "EMR Synth (%s • %.0fHz • %d frames)",
+            st.currentNoteName,
+            st.currentFrequencyHz,
+            st.totalSynthFrames
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "EMR Theremin & Synth Lab",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.totalSynthFrames,
+                    buttonPressCount = if (st.chordHoldActive) 1 else 0,
+                    airActionCount = 0,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved EMR Synth Log ($title)!"
+        }
+    }
+
     fun startRecording(modeTitle: String = _currentTab.value.label) {
         if (_isRecording.value) return
         recordedSamples.clear()
@@ -4632,7 +5025,32 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         super.onCleared()
+        emrAudioPlayer.release()
         stopImuSensors()
         bluetoothInspector.stopBleScan()
+    }
+
+    companion object {
+        val BASIC_ALLOWED_TABS: Set<LabTab> = setOf(
+            LabTab.CANVAS,
+            LabTab.HOVER_LATENCY,
+            LabTab.OSCILLOSCOPE,
+            LabTab.TESTS_ARENA,
+            LabTab.AIR_BLUETOOTH,
+            LabTab.DATA_LOGS
+        )
+
+        val BASIC_ALLOWED_WORKSPACE_MODES: Set<LabWorkspaceMode> = setOf(
+            LabWorkspaceMode.BENCH,
+            LabWorkspaceMode.STATUS,
+            LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY,
+            LabWorkspaceMode.HOVER_TILT_LAB,
+            LabWorkspaceMode.AIR_ACTIONS_VALIDATOR,
+            LabWorkspaceMode.CALIBRATING,
+            LabWorkspaceMode.QUICK_AUDIT,
+            LabWorkspaceMode.PALM_TEST,
+            LabWorkspaceMode.NIB_TILT_TEST,
+            LabWorkspaceMode.BURST_TEST
+        )
     }
 }

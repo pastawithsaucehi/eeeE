@@ -129,6 +129,7 @@ fun StatusModeScreen(
     onGoBurstTest: () -> Unit,
     onOpenAll15TestsTab: () -> Unit,
     onOpenSubsystemHub: () -> Unit = {},
+    basicModeEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -389,17 +390,26 @@ fun StatusModeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "30-Test Diagnostic Suite",
+                        text = if (basicModeEnabled) "5-Test Essential Suite" else "30-Test Diagnostic Suite",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
-                    val completedCount = listOf(
+                    val baseCompleted = listOf(
                         wizardState.completionPct >= 60f,
                         timedAuditState.finished,
                         palmTestState.isolationScore > 0,
                         nibTiltTestState.sampleCount > 0,
                         burstSpeedTestState.finished
-                    ).count { it } + suiteTestsProgress.values.count { it.completed }
-                    StatusBadge(text = "$completedCount / 30 TESTED", color = if (completedCount == 30) secondary else primary)
+                    ).count { it }
+                    val completedCount = if (basicModeEnabled) {
+                        baseCompleted
+                    } else {
+                        baseCompleted + suiteTestsProgress.values.count { it.completed }
+                    }
+                    val totalTests = if (basicModeEnabled) 5 else 30
+                    StatusBadge(
+                        text = "$completedCount / $totalTests TESTED",
+                        color = if (completedCount == totalTests) secondary else primary
+                    )
                 }
 
                 // First row keeps the primary existing launcher buttons clearly accessible
@@ -432,7 +442,7 @@ fun StatusModeScreen(
                     }
                 }
 
-                // Remaining quick launchpad tiles + View All 15 Tests launcher
+                // Remaining quick launchpad tiles + View All Tests launcher
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -478,7 +488,11 @@ fun StatusModeScreen(
                 ) {
                     Icon(Icons.Filled.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Open All 30 Tests Hub (6–30 Included)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = if (basicModeEnabled) "Open All 5 Core Tests" else "Open All 30 Tests Hub (6–30 Included)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -596,65 +610,67 @@ fun StatusModeScreen(
             }
         }
 
-        // 3b. Wacom Digitizer & Subsystem Command Strip
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.65f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("status_wacom_subsystem_strip")
-        ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        if (!basicModeEnabled) {
+            // 3b. Wacom Digitizer & Subsystem Command Strip
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("status_wacom_subsystem_strip")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.DeveloperBoard, contentDescription = null, tint = VioletTilt, modifier = Modifier.size(16.dp))
-                        Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.DeveloperBoard, contentDescription = null, tint = VioletTilt, modifier = Modifier.size(16.dp))
+                            Column {
+                                Text(
+                                    text = if (ipadStylusModeEnabled) "Wacom/AES Subsystem Bridge" else "Wacom W9021 EMR Subsystem",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "ACK #%d • Z=%.2f • Δt %.1fms • %s",
+                                        deviceResponseState.deviceAckSeq,
+                                        currentSample.hoverDistance,
+                                        rawMotionPacket.dtMs,
+                                        deviceResponseState.responseStage.take(28)
+                                    ),
+                                    style = MonoMetricStyle.copy(fontSize = 8.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenSubsystemHub,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .height(32.dp)
+                                .testTag("status_open_subsys_button")
+                        ) {
                             Text(
-                                text = if (ipadStylusModeEnabled) "Wacom/AES Subsystem Bridge" else "Wacom W9021 EMR Subsystem",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "ACK #%d • Z=%.2f • Δt %.1fms • %s",
-                                    deviceResponseState.deviceAckSeq,
-                                    currentSample.hoverDistance,
-                                    rawMotionPacket.dtMs,
-                                    deviceResponseState.responseStage.take(28)
-                                ),
-                                style = MonoMetricStyle.copy(fontSize = 8.5.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Open Subsys",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                             )
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenSubsystemHub,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .height(32.dp)
-                            .testTag("status_open_subsys_button")
-                    ) {
-                        Text(
-                            text = "Open Subsys",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                        )
                     }
                 }
             }
@@ -741,7 +757,8 @@ fun StatusModeScreen(
             )
         )
 
-        signalItems.chunked(2).forEach { pair ->
+        val visibleSignalItems = if (basicModeEnabled) signalItems.take(4) else signalItems
+        visibleSignalItems.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

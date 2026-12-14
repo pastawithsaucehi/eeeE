@@ -44,6 +44,7 @@ class ExampleRobolectricTest {
         composeRule.runOnUiThread {
             val vm = composeRule.activity.viewModel
             vm.selectWorkspaceMode(LabWorkspaceMode.BENCH)
+            vm.setBasicMode(false)
             vm.setAndroid8To11HaymanMode(false)
             vm.setHaymanMode(false)
             vm.setSuperComplexMode(false)
@@ -83,8 +84,8 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("S Pen Lab", appName)
-        assertEquals("3.5", BuildConfig.VERSION_NAME)
-        assertEquals(35, BuildConfig.VERSION_CODE)
+        assertEquals("3.7", BuildConfig.VERSION_NAME)
+        assertEquals(37, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -1863,6 +1864,161 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("read_report_$firstSessionId").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("in_app_report_reader_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun emrSynthLabSynthesizesNotesWaveformsAndSavesLog() {
+        val vm = composeRule.activity.viewModel
+
+        composeRule.onNodeWithTag("mode_pill_emr_synth_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("emr_synth_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("synth_sonic_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("synth_oscilloscope_card").performScrollTo().assertIsDisplayed()
+
+        // Switch waveform and scale
+        composeRule.onNodeWithTag("synth_waveform_row").performScrollTo()
+        composeRule.onNodeWithTag("synth_waveform_tilt_fm_bell").performScrollTo().performClick()
+        composeRule.onNodeWithTag("synth_scale_row").performScrollTo()
+        composeRule.onNodeWithTag("synth_scale_cyber_dorian").performScrollTo().performClick()
+        composeRule.onNodeWithTag("synth_chord_hold_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertEquals(
+            com.example.data.model.SynthWaveform.TILT_FM_BELL,
+            vm.emrSynthState.value.waveform
+        )
+        org.junit.Assert.assertEquals(
+            com.example.data.model.SynthScale.CYBER_DORIAN,
+            vm.emrSynthState.value.scale
+        )
+        org.junit.Assert.assertTrue(vm.emrSynthState.value.chordHoldActive)
+
+        // Pulse demo note and dispatch real stylus hover + touch events
+        composeRule.onNodeWithTag("synth_test_pluck_button").performScrollTo().performClick()
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val hoverCoords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 240f
+                    y = 90f
+                    pressure = 0f
+                    setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.55f)
+                }
+            )
+            val hoverEv = android.view.MotionEvent.obtain(
+                now, now + 5L, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1, props, hoverCoords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            vm.recordEmrSynthMotionEvent(360f, 200f, hoverEv)
+            hoverEv.recycle()
+        }
+        composeRule.waitForIdle()
+
+        val st = vm.emrSynthState.value
+        org.junit.Assert.assertTrue("Synth frames must advance", st.totalSynthFrames >= 2)
+        org.junit.Assert.assertTrue("Hover must set isHoverVoice", st.isHoverVoice)
+        org.junit.Assert.assertTrue("Frequency must be in musical range", st.currentFrequencyHz in 120f..1200f)
+
+        composeRule.onNodeWithTag("synth_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3000L) { vm.savedSessions.value.isNotEmpty() }
+
+        composeRule.onNodeWithTag("synth_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.emrSynthState.value.totalSynthFrames)
+    }
+
+    @Test
+    fun basicModeClearsComplexModesSimplifiesTabsAndDropsTo5Tests() {
+        val vm = composeRule.activity.viewModel
+
+        // Start with complex modes enabled and inside a complex mode
+        composeRule.runOnUiThread {
+            vm.setSuperComplexMode(true)
+            vm.setHaymanMode(true)
+            vm.setCalibrationMode(true)
+            vm.selectWorkspaceMode(LabWorkspaceMode.EMR_SYNTH_LAB)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(vm.superComplexModeEnabled.value)
+        org.junit.Assert.assertEquals(LabWorkspaceMode.EMR_SYNTH_LAB, vm.workspaceMode.value)
+
+        // Enable Basic Mode in Settings
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("basic_mode_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // All complex flags cleared and returned to simple Bench Canvas
+        org.junit.Assert.assertTrue(vm.basicModeEnabled.value)
+        org.junit.Assert.assertFalse(vm.complexTestingEnabled.value)
+        org.junit.Assert.assertFalse(vm.superComplexModeEnabled.value)
+        org.junit.Assert.assertFalse(vm.haymanModeEnabled.value)
+        org.junit.Assert.assertFalse(vm.calibrationModeEnabled.value)
+        org.junit.Assert.assertEquals(LabWorkspaceMode.BENCH, vm.workspaceMode.value)
+
+        // Top badge visible; manual bar, bottom notice, and heatmap selector cleared
+        composeRule.onNodeWithTag("topbar_basic_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_top_manual_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("global_bottom_method_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("canvas_heatmap_mode_bar").assertDoesNotExist()
+
+        // Complex tabs & workspace pills cleared; simple modes kept
+        composeRule.onNodeWithTag("nav_tab_pen_arcade").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_tab_subsystem_hub").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_emr_synth_lab").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_micro_100_suite").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_ipad_pencil_pro_lab").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_screen_protector_test").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("mode_pill_status").assertExists()
+        composeRule.onNodeWithTag("mode_pill_calibrating").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("mode_pill_burst_test").performScrollTo().assertExists()
+
+        // Status screen shows 5-test suite and hides subsystem strip
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("5-Test Essential Suite").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 5 TESTED").assertIsDisplayed()
+        composeRule.onNodeWithTag("status_wacom_subsystem_strip").assertDoesNotExist()
+
+        // Tests tab shows only 5 core tests and hides 100 Micro / iPad Pro launchers
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("5-Test Essential Suite").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 5 DONE").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_card_calibrating").assertIsDisplayed()
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_card_burst_test"))
+        composeRule.onNodeWithTag("suite_card_burst_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_card_screen_protector_test").assertDoesNotExist()
+        composeRule.onNodeWithTag("suite_open_micro_100_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("suite_open_ipad_pro_button").assertDoesNotExist()
+
+        // Turning Basic Mode OFF restores full 30-test suite and engineering tabs
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("basic_mode_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertFalse(vm.basicModeEnabled.value)
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(androidx.compose.ui.test.hasText("30-Test Diagnostic Suite"))
+        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").assertExists()
     }
 }
 

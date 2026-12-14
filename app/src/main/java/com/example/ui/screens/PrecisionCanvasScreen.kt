@@ -128,6 +128,7 @@ fun PrecisionCanvasScreen(
     onClearCanvas: () -> Unit,
     onToggleRecording: () -> Unit,
     onQuickSave: () -> Unit,
+    basicModeEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
@@ -216,12 +217,14 @@ fun PrecisionCanvasScreen(
                 }
             }
 
-            CanvasHeatmapOverlayBar(
-                activeMode = heatmapState.activeMode,
-                uniformityPct = heatmapState.uniformityIndexPct,
-                ultraCompact = ultraCompactViewport,
-                onSelectMode = onSelectHeatmapMode
-            )
+            if (!basicModeEnabled) {
+                CanvasHeatmapOverlayBar(
+                    activeMode = heatmapState.activeMode,
+                    uniformityPct = heatmapState.uniformityIndexPct,
+                    ultraCompact = ultraCompactViewport,
+                    onSelectMode = onSelectHeatmapMode
+                )
+            }
 
         // Live HUD / Technical Cockpit Matrix
         Surface(
@@ -868,7 +871,7 @@ fun PrecisionCanvasScreen(
                     }
                 }
 
-                if (heatmapState.activeMode != CanvasHeatmapMode.OFF) {
+                if (!basicModeEnabled && heatmapState.activeMode != CanvasHeatmapMode.OFF) {
                     CanvasHeatmapComplexHudOverlay(
                         heatmapState = heatmapState,
                         modifier = Modifier
