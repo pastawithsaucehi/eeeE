@@ -1,0 +1,1868 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.LabWorkspaceMode
+import com.example.data.model.SubsystemCategory
+import com.example.data.model.UiLayoutStyle
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun resetLabStateBeforeTest() {
+        runCatching {
+            val field = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            (field.get(null) as? MutableMap<*, *>)?.clear()
+        }
+        composeRule.runOnUiThread {
+            val vm = composeRule.activity.viewModel
+            vm.selectWorkspaceMode(LabWorkspaceMode.BENCH)
+            vm.setAndroid8To11HaymanMode(false)
+            vm.setHaymanMode(false)
+            vm.setSuperComplexMode(false)
+            vm.setComplexTesting(false)
+            vm.setCalibrationMode(false)
+            vm.setNote8Mode(false)
+            vm.setIpadOs26To27Mode(false)
+            vm.setLiquidGlassMode(false)
+            vm.setIpadStylusMode(false)
+            vm.setUiLayoutStyle(UiLayoutStyle.STANDARD)
+            vm.clearStatusBanner()
+            composeRule.activity.application
+                .getSharedPreferences("spen_lab_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @After
+    fun clearPrefsAfterTest() {
+        runCatching {
+            val field = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            (field.get(null) as? MutableMap<*, *>)?.clear()
+        }
+        composeRule.activity.application
+            .getSharedPreferences("spen_lab_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    @Test
+    fun appNameMatchesSPenLab() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("S Pen Lab", appName)
+        assertEquals("3.5", BuildConfig.VERSION_NAME)
+        assertEquals(35, BuildConfig.VERSION_CODE)
+    }
+
+    @Test
+    fun navigationAndCanvasSubTestsWork() {
+        composeRule.onNodeWithText("Precision S Pen Digitizer Canvas").assertIsDisplayed()
+
+        // Switch Canvas sub-modes (Dead-Zone Grid & Jitter Ruler)
+        composeRule.onNodeWithTag("canvas_submode_dead_zone_grid").performClick()
+        composeRule.onNodeWithText("4×6 Edge & Dead-Zone Grid Test").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("canvas_submode_jitter_line").performClick()
+        composeRule.onNodeWithText("Diagonal EMR Jitter Ruler Test").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.onNodeWithText("Hover & Touch Delay Lab").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.onNodeWithText("0–4096 Pressure Oscilloscope").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.onNodeWithText("Bluetooth, Air Actions & Buttons").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.onNodeWithText("Data Logs & Report Export").assertIsDisplayed()
+    }
+
+    @Test
+    fun penArcadeBottomModeSupportsTargetBlitzParticlesAndRandomDares() {
+        composeRule.onNodeWithTag("nav_tab_pen_arcade").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pen_arcade_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("S Pen Reflex Arcade").assertIsDisplayed()
+
+        // 1. Target Blitz: strike initial center target (0.50, 0.50)
+        composeRule.onNodeWithTag("arcade_play_pad").performScrollTo().performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Target Blitz must pop center target and increment score",
+            composeRule.activity.viewModel.penArcadeState.value.targetsPopped >= 1 &&
+                composeRule.activity.viewModel.penArcadeState.value.score > 0
+        )
+
+        // 2. Particle FX mode: swipe generates neon sparks
+        composeRule.onNodeWithTag("arcade_submode_force_ribbon").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("arcade_play_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 30f, centerY),
+                end = Offset(centerX + 30f, centerY + 20f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Particle FX mode must emit particles",
+            composeRule.activity.viewModel.penArcadeState.value.totalParticlesEmitted > 1
+        )
+
+        // 3. Random Dare Roulette: roll a random challenge and charge progress
+        composeRule.onNodeWithTag("arcade_roll_dare_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("arcade_play_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 40f, centerY - 20f),
+                end = Offset(centerX + 40f, centerY + 20f),
+                durationMillis = 90
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Random Dare mode must advance dare progress",
+            composeRule.activity.viewModel.penArcadeState.value.dareProgressPct > 0
+        )
+    }
+
+    @Test
+    fun note8ModeInSettingsTurnsOffBluetoothOnly() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Samsung Note 8 Mode").performScrollTo().assertIsDisplayed()
+
+        // Enable Note 8 Mode
+        composeRule.onNodeWithTag("note8_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify Air & BT screen disables Bluetooth while keeping EMR side button tests
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EMR Side Button Primary").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("BT OFF (NOTE 8)").performScrollTo().assertIsDisplayed()
+
+        // Verify 0-4096 pressure oscilloscope remains completely active
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("0–4096 Pressure Oscilloscope").assertIsDisplayed()
+    }
+
+    @Test
+    fun ipadStylusModeInSettingsUpdatesProfileAndChecklist() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("iPad Stylus Mode").performScrollTo().assertIsDisplayed()
+
+        // Enable iPad Stylus Mode
+        composeRule.onNodeWithTag("ipad_stylus_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ipad_stylus_mode_switch").assertIsOn()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify TopAppBar badge and updated deviceProfile
+        composeRule.onNodeWithTag("topbar_ipad_stylus_badge").assertIsDisplayed()
+        assertEquals(
+            "iPad Stylus / Apple Pencil",
+            composeRule.activity.viewModel.deviceProfile.value.matchedGeneration
+        )
+        assertEquals(
+            240,
+            composeRule.activity.viewModel.deviceProfile.value.expectedRefreshHz
+        )
+
+        // Verify Air & BT screen adapts checklist for iPad / Apple Pencil HID
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("iPad / Apple Pencil HID").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Active Stylus Barrel / Double-Tap").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun ipadOs26To27AutomaticallyEnablesLiquidGlassAndIpadUi() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("iPadOS 26 – 27").performScrollTo().assertIsDisplayed()
+
+        // Enable iPadOS 26 - 27 -> automatically activates Liquid Glass UI + iPad Stylus 240Hz
+        composeRule.onNodeWithTag("ipad_os_26_27_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ipad_os_26_27_switch").assertIsOn()
+        composeRule.onNodeWithTag("liquid_glass_switch").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("ipad_stylus_mode_switch").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify Liquid Glass badge, frosted stage banner, and iPadOS 26-27 profile
+        composeRule.onNodeWithTag("topbar_liquid_glass_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ipad_liquid_glass_banner").assertIsDisplayed()
+        assertEquals(
+            "iPadOS 26–27 • Apple Pencil",
+            composeRule.activity.viewModel.deviceProfile.value.matchedGeneration
+        )
+        assertEquals(240, composeRule.activity.viewModel.deviceProfile.value.expectedRefreshHz)
+        org.junit.Assert.assertTrue(composeRule.activity.viewModel.liquidGlassEnabled.value)
+    }
+
+    @Test
+    fun wacomEngineeringBottomModeShowsComplexAndSuperComplexTelemetry() {
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Wacom & S Pen Engineering").assertIsDisplayed()
+
+        // Verify Live Screen-Responsive Computer renders and responds live to touch mirror input
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_live_computer_card"))
+        composeRule.onNodeWithTag("wacom_live_computer_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Live Screen-Responsive Computer").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_computer_touch_mirror").performTouchInput {
+            swipe(
+                start = Offset(centerX - 35f, centerY - 12f),
+                end = Offset(centerX + 35f, centerY + 18f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Touching computer mirror must update live waveform buffer",
+            composeRule.activity.viewModel.waveformBuffer.value.isNotEmpty()
+        )
+        composeRule.onNodeWithTag("wacom_computer_terminal").assertIsDisplayed()
+
+        // Touch the Phase + dP/dt probe pad to generate live packet geometry & physics dynamics
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_eng_probe_pad"))
+        composeRule.onNodeWithTag("wacom_eng_probe_pad").performTouchInput {
+            swipe(
+                start = Offset(centerX - 30f, centerY - 10f),
+                end = Offset(centerX + 35f, centerY + 20f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Toggle Complex and Super Complex modes right inside the Wacom Engineering mode
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_toggle_complex_pill"))
+        composeRule.onNodeWithTag("wacom_toggle_complex_pill").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(composeRule.activity.viewModel.complexTestingEnabled.value)
+
+        composeRule.onNodeWithTag("wacom_toggle_super_pill").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(composeRule.activity.viewModel.superComplexModeEnabled.value)
+
+        // Verify Physics, EMF Coil & Timing Budget card reflects SUPER ACTIVE
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_eng_physics_card"))
+        composeRule.onNodeWithTag("wacom_eng_physics_card").assertIsDisplayed()
+        composeRule.onNodeWithText("SUPER ACTIVE").assertIsDisplayed()
+
+        // Verify additional complex engineering modules render cleanly
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_fft_linearity_card"))
+        composeRule.onNodeWithTag("wacom_fft_linearity_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_register_dump_card"))
+        composeRule.onNodeWithTag("wacom_register_dump_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_capacitive_grid_card"))
+        composeRule.onNodeWithTag("wacom_capacitive_grid_card").assertIsDisplayed()
+
+        // Verify Hyper-Complex ASIC Modules & Fault-Stress Injector
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_smith_lissajous_card"))
+        composeRule.onNodeWithTag("wacom_smith_lissajous_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_stress_chaos").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_kalman_matrix_card"))
+        composeRule.onNodeWithTag("wacom_kalman_matrix_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_hex_stream_card"))
+        composeRule.onNodeWithTag("wacom_hex_stream_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_hex_freeze_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FROZEN").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_entropy_polar_card"))
+        composeRule.onNodeWithTag("wacom_entropy_polar_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_laplacian_quaternion_card"))
+        composeRule.onNodeWithTag("wacom_laplacian_quaternion_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_pll_dither_card"))
+        composeRule.onNodeWithTag("wacom_pll_dither_card").assertIsDisplayed()
+
+        // Verify 20-Subsystem Wacom Status Matrix + RF/EMR Filter
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_subsystems_status_card"))
+        composeRule.onNodeWithTag("wacom_subsystems_status_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Wacom 20-Subsystem Hardware Statuses").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_status_filter_rf").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("7 NODES").assertIsDisplayed()
+
+        // Verify Resonance Sonar Sweep (Eraser 562.5k + Ping button)
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_resonance_sonar_card"))
+        composeRule.onNodeWithTag("wacom_resonance_sonar_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_coil_eraser_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("wacom_sonar_ping_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("PING (1)").assertIsDisplayed()
+
+        // Verify Cutaway Cross-Section & Hardware FSM Visualizer
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_nib_cross_section_card"))
+        composeRule.onNodeWithTag("wacom_nib_cross_section_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_fsm_anomaly_card"))
+        composeRule.onNodeWithTag("wacom_fsm_anomaly_card").assertIsDisplayed()
+
+        // Verify Hover, Touch & Live Device Responding card
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_hover_touch_device_card"))
+        composeRule.onNodeWithTag("wacom_hover_touch_device_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_hover_reading_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_touch_reading_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_device_response_panel").assertIsDisplayed()
+
+        // Inject real S Pen HOVER_MOVE MotionEvent and verify hover reading + device response update
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 180f
+                    y = 220f
+                    pressure = 0f
+                    setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.45f)
+                    setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.35f)
+                }
+            )
+            val hoverEv = android.view.MotionEvent.obtain(
+                now, now, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            composeRule.activity.viewModel.onMotionEvent(hoverEv, recordStrokeOnCanvas = false)
+            hoverEv.recycle()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Hover reading must capture stylus hover distance",
+            composeRule.activity.viewModel.lastHoverReading.value?.isHovering == true
+        )
+        org.junit.Assert.assertTrue(
+            "Device response must acknowledge hover packet",
+            composeRule.activity.viewModel.deviceResponseState.value.hoverEventsTotal >= 1 &&
+                composeRule.activity.viewModel.deviceResponseState.value.isHoverActiveNow
+        )
+
+        // Touch the Hover/Touch probe overlay and verify touch reading + device echo increment
+        val ackBeforeTouch = composeRule.activity.viewModel.deviceResponseState.value.deviceAckSeq
+        composeRule.onNodeWithTag("wacom_hover_touch_overlay").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 25f, centerY),
+                end = Offset(centerX + 25f, centerY + 12f),
+                durationMillis = 70
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Touch reading and device ACK sequence must update after contact swipe",
+            composeRule.activity.viewModel.lastTouchReading.value != null &&
+                composeRule.activity.viewModel.deviceResponseState.value.deviceAckSeq > ackBeforeTouch
+        )
+
+        // Verify the 3 bottom Wacom modules (Die Floorplan, BIST Bench & Differential Eye-Diagram)
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_die_floorplan_card"))
+        composeRule.onNodeWithTag("wacom_die_floorplan_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_bist_bench_card"))
+        composeRule.onNodeWithTag("wacom_bist_bench_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_run_bist_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("BIST #1").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_eye_diagram_card"))
+        composeRule.onNodeWithTag("wacom_eye_diagram_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_crosstalk_harmonic_card"))
+        composeRule.onNodeWithTag("wacom_crosstalk_harmonic_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun subsystemHubBottomModeShowsRealtimeTelemetryAndWacomSubsystems() {
+        composeRule.onNodeWithTag("nav_tab_subsystem_hub").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("subsystem_hub_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Wacom Subsystems & Telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("realtime_telemetry_viz_card").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("subsys_probe_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 35f, centerY - 15f),
+                end = Offset(centerX + 35f, centerY + 20f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Swiping on Subsystem Hub probe pad must populate telemetry waveform",
+            composeRule.activity.viewModel.waveformBuffer.value.isNotEmpty()
+        )
+
+        composeRule.onNodeWithTag("subsys_scan_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Bus scan must increment busProbeCount",
+            composeRule.activity.viewModel.subsystemHubState.value.busProbeCount >= 1
+        )
+
+        composeRule.onNodeWithTag("subsys_node_emr_tx_coil").performScrollTo()
+        composeRule.onNodeWithTag("subsys_filter_rf").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(SubsystemCategory.RF_EMR, composeRule.activity.viewModel.subsystemHubState.value.activeCategory)
+
+        composeRule.onNodeWithTag("subsys_node_emr_tx_coil").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("subsys_inspector_card").performScrollTo().assertIsDisplayed()
+
+        // Also check embedded real-time telemetry plot in Hover & Touch Delay Lab
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_realtime_telemetry_card").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun complexTestingAndUiStyleSwitchWork() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+
+        // Enable Complex testing and select Engineer layout style
+        composeRule.onNodeWithTag("complex_testing_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("complex_testing_switch").assertIsOn()
+        composeRule.onNodeWithTag("ui_style_engineer_split").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // TopBar COMPLEX badge & Engineer footer strip on Canvas should appear
+        composeRule.onNodeWithTag("topbar_complex_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_engineer_telemetry_strip").assertIsDisplayed()
+
+        // Jump to Complex Lab via TopBar badge and check all deep testing cards
+        composeRule.onNodeWithTag("topbar_complex_badge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EMF & EMR Coil Search").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Gyroscope & Air Actions IMU").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Raw MotionEvent Packet").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Digitizer MotionRange Axes").performScrollTo().assertIsDisplayed()
+
+        // Switch UI Layout Style to Compact HUD and verify Canvas stays clean
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ui_style_compact_hud").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_canvas").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Precision S Pen Digitizer Canvas").assertIsDisplayed()
+    }
+
+    @Test
+    fun superComplexModeDisplaysDeepDiagnostics() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("topbar_complex_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_super_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_complex_badge").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Nib Velocity & dP/dt Dynamics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sampling Δt & Contact Transitions").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sub-Frame Batched Burst Inspector").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Full Hardware Sensor Matrix").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun haymanModeAndSuperComplexVisuallyDistinguishLab() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("hayman_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Both distinct badges appear on TopBar and Canvas HUD
+        composeRule.onNodeWithTag("topbar_hayman_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_complex_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_hayman_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_engineer_telemetry_strip").assertIsDisplayed()
+
+        // Jump to Complex Lab and confirm Hyper-Telemetry banner and Hayman Dual-Input card appear at top
+        composeRule.onNodeWithTag("topbar_hayman_badge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_command_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hayman_dual_input_card").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun haymanModePersistedOnRelaunchAndPermissionDoNotCrash() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        @Suppress("DEPRECATION")
+        val pkgInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val permissions = pkgInfo.requestedPermissions?.toList().orEmpty()
+        org.junit.Assert.assertTrue(
+            "HIGH_SAMPLING_RATE_SENSORS must be declared for SENSOR_DELAY_FASTEST on API 31+",
+            permissions.contains(android.Manifest.permission.HIGH_SAMPLING_RATE_SENSORS)
+        )
+
+        // Enable Hayman Mode via Settings so preference is persisted
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hayman_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_hayman_badge").assertIsDisplayed()
+
+        // Recreate MainActivity (simulating cold relaunch after swiping from recents with hayman_mode=true)
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("topbar_hayman_badge").assertIsDisplayed()
+
+        // Reset Hayman state on the recreated activity before @After runs
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.viewModel.setAndroid8To11HaymanMode(false)
+            activity.viewModel.setHaymanMode(false)
+            activity.application
+                .getSharedPreferences("spen_lab_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun android8To11SettingRestoresOriginalHaymanMode() {
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Android 8 – Android 11").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("android_8_11_hayman_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+
+        // Enabling Android 8 - Android 11 restores Original Hayman Mode and turns on Hayman Mode automatically
+        composeRule.onNodeWithTag("android_8_11_hayman_switch").assertIsOn()
+        composeRule.onNodeWithTag("hayman_mode_switch").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify TopBar & Canvas badges reflect HAYMAN 8–11 and Hayman card displays Original profile
+        composeRule.onNodeWithTag("topbar_hayman_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("HAYMAN 8–11").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_hayman_badge").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("topbar_hayman_badge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hayman_dual_input_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Hayman Original (Android 8–11)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Android 8–11 Original (0ms raw stream)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun superComplexAndComplexModeTransformAllFiveTabs() {
+        // 1. Enable Complex testing first and check all 5 tabs show Complex instrumentation
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("complex_testing_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Canvas
+        composeRule.onNodeWithTag("canvas_complex_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_side_instrument_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_engineer_telemetry_strip").assertIsDisplayed()
+
+        // Hover & Touch Delay Lab
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_complex_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_latency_waveform_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_complex_telemetry_card").performScrollTo().assertIsDisplayed()
+
+        // Sensors (0-4096 landing view)
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_submode_pressure_4096").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_complex_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_pressure_emf_card").performScrollTo().assertIsDisplayed()
+
+        // Air & BT
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_bt_complex_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_horizon_matrix").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_gyro_card").performScrollTo().assertIsDisplayed()
+
+        // Data Logs
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("logs_complex_banner"))
+        composeRule.onNodeWithTag("logs_complex_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("logs_comparison_chart"))
+        composeRule.onNodeWithTag("logs_comparison_chart").assertIsDisplayed()
+
+        // 2. Upgrade to Super Complex Mode and verify all 5 tabs transform with Hyper-Telemetry UI
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Canvas
+        composeRule.onNodeWithTag("nav_tab_canvas").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("canvas_super_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_side_instrument_rail").assertIsDisplayed()
+
+        // Hover & Touch Delay Lab
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_super_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_latency_waveform_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_super_dt_histogram").performScrollTo().assertIsDisplayed()
+
+        // Sensors (0-4096 landing view)
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_submode_pressure_4096").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_super_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_super_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_pressure_dynamics_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_pressure_dt_histogram").performScrollTo().assertIsDisplayed()
+
+        // Air & BT
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_bt_super_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_horizon_matrix").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_super_card").performScrollTo().assertIsDisplayed()
+
+        // Data Logs
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("logs_super_banner"))
+        composeRule.onNodeWithTag("logs_super_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("logs_mode_telemetry_matrix"))
+        composeRule.onNodeWithTag("logs_mode_telemetry_matrix").assertIsDisplayed()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("logs_comparison_chart"))
+        composeRule.onNodeWithTag("logs_comparison_chart").assertIsDisplayed()
+    }
+
+    @Test
+    fun allInputsAllowsFingerTouchStrokesAndCockpitMatrixDisplays() {
+        // Default mode is All Inputs (stylusOnlyMode = false)
+        org.junit.Assert.assertFalse(composeRule.activity.viewModel.stylusOnlyMode.value)
+
+        composeRule.onNodeWithTag("precision_canvas_surface").performTouchInput {
+            swipe(
+                start = Offset(centerX - 60f, centerY),
+                end = Offset(centerX + 60f, centerY + 40f),
+                durationMillis = 120
+            )
+        }
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertTrue(
+            "Finger swipe on All Inputs must record strokes on Canvas",
+            composeRule.activity.viewModel.strokeSegments.value.isNotEmpty()
+        )
+
+        // Enable Super Complex Mode and check above-the-fold telemetry matrices
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_mode_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("canvas_mode_telemetry_matrix").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_bt_mode_telemetry_matrix").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_horizon_matrix").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun calibrationModeAndPdfPngExportsWork() {
+        // 1. Enable Pro Calibration Mode in Settings
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calibration_mode_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calibration_mode_switch").assertIsOn()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // TopBar and Canvas badges & telemetry matrix appear
+        composeRule.onNodeWithTag("topbar_calibration_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_calibration_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_mode_telemetry_matrix").assertIsDisplayed()
+
+        // Perform a stroke on Canvas so live buffer is populated
+        composeRule.onNodeWithTag("precision_canvas_surface").performTouchInput {
+            swipe(
+                start = Offset(centerX - 50f, centerY - 20f),
+                end = Offset(centerX + 50f, centerY + 30f),
+                durationMillis = 100
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Canvas swipe must populate waveformBuffer",
+            composeRule.activity.viewModel.waveformBuffer.value.isNotEmpty()
+        )
+
+        // Jump to Sensors via CAL PRO badge and check CalibrationAuditCard
+        composeRule.onNodeWithTag("topbar_calibration_badge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calibration_audit_card").performScrollTo().assertIsDisplayed()
+
+        // 2. Open Data Logs, save live buffer, and verify PDF/PNG controls & binary formats
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(androidx.compose.ui.test.hasText("No Saved Diagnostic Sessions Yet"))
+        composeRule.onNodeWithTag("logs_save_snapshot_button").performClick()
+        composeRule.waitForIdle()
+        val deadline = System.currentTimeMillis() + 3000L
+        while (composeRule.activity.viewModel.savedSessions.value.isEmpty() && System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(30)
+            composeRule.waitForIdle()
+        }
+        if (composeRule.activity.viewModel.savedSessions.value.isEmpty()) {
+            val vm = composeRule.activity.viewModel
+            throw AssertionError(
+                "savedSessions still empty! tab=${vm.currentTab.value}, " +
+                    "waveformSize=${vm.waveformBuffer.value.size}, " +
+                    "statusBanner=${vm.statusBanner.value}"
+            )
+        }
+
+        val sessions = composeRule.activity.viewModel.savedSessions.value
+        val firstSession = sessions.first()
+
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("export_all_pdf_button"))
+        composeRule.onNodeWithTag("export_all_pdf_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("export_all_png_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("logs_lazy_list").performScrollToNode(hasTestTag("open_pdf_${firstSession.id}"))
+        composeRule.onNodeWithTag("open_pdf_${firstSession.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("open_png_${firstSession.id}").assertIsDisplayed()
+
+        // Verify PDF & PNG payloads and ACTION_VIEW intents for phone viewers
+        val vm = composeRule.activity.viewModel
+        val pdfPayload = vm.prepareSessionPdfExport(firstSession)
+        org.junit.Assert.assertEquals("application/pdf", pdfPayload.mimeType)
+        org.junit.Assert.assertTrue(pdfPayload.fileName.endsWith(".pdf"))
+        org.junit.Assert.assertEquals("%PDF-", pdfPayload.bytes.decodeToString(0, 5))
+
+        val pngPayload = vm.prepareSessionPngExport(firstSession)
+        org.junit.Assert.assertEquals("image/png", pngPayload.mimeType)
+        org.junit.Assert.assertTrue(pngPayload.fileName.endsWith(".png"))
+        org.junit.Assert.assertEquals(0x89.toByte(), pngPayload.bytes[0])
+        org.junit.Assert.assertEquals(0x50.toByte(), pngPayload.bytes[1])
+        org.junit.Assert.assertEquals(0x4E.toByte(), pngPayload.bytes[2])
+        org.junit.Assert.assertEquals(0x47.toByte(), pngPayload.bytes[3])
+
+        val batchPdf = vm.prepareBatchPdfExport(sessions)
+        org.junit.Assert.assertEquals("%PDF-", batchPdf.bytes.decodeToString(0, 5))
+        val batchPng = vm.prepareBatchPngExport(sessions)
+        org.junit.Assert.assertEquals(0x89.toByte(), batchPng.bytes[0])
+
+        val openPdfIntent = com.example.hardware.ReportExporter.createOpenIntent(
+            composeRule.activity,
+            pdfPayload.fileName,
+            pdfPayload.mimeType,
+            pdfPayload.bytes
+        ).getOrThrow()
+        org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, openPdfIntent.action)
+        org.junit.Assert.assertEquals("application/pdf", openPdfIntent.type)
+
+        val openPngIntent = com.example.hardware.ReportExporter.createOpenIntent(
+            composeRule.activity,
+            pngPayload.fileName,
+            pngPayload.mimeType,
+            pngPayload.bytes
+        ).getOrThrow()
+        org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, openPngIntent.action)
+        org.junit.Assert.assertEquals("image/png", openPngIntent.type)
+    }
+
+    @Test
+    fun workspaceModesStatusCalibratingAndAuditWorkWithoutSettings() {
+        // Direct mode pills are visible at top of main screen without opening Settings (Status + 5 Tests)
+        composeRule.onNodeWithTag("workspace_mode_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_bench").assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_calibrating").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_quick_audit").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_palm_test").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_nib_tilt_test").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_pill_burst_test").performScrollTo().assertIsDisplayed()
+
+        // Status Mode with live radar, pulse check, and 30-test launchpad
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("S Pen & System Status").assertIsDisplayed()
+        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithTag("status_pulse_check_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_probe_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 30f, centerY),
+                end = Offset(centerX + 30f, centerY),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_wacom_subsystem_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("status_realtime_telemetry_card").performScrollTo().assertIsDisplayed()
+
+        // Test 1: Calibrating Mode via Status action button
+        composeRule.onNodeWithTag("status_go_calibrate_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calibrating_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("S Pen Calibration Mode").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("calibrate_target_pad").performScrollTo().performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "CENTER calibration target must lock when tapped",
+            composeRule.activity.viewModel.activeCalibrationWizard.value.targets.first().locked
+        )
+
+        // Test 2: 10s Audit Mode
+        composeRule.onNodeWithTag("mode_pill_quick_audit").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_audit_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("audit_start_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audit_touch_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 40f, centerY - 10f),
+                end = Offset(centerX + 40f, centerY + 20f),
+                durationMillis = 100
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audit_stop_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val audit = composeRule.activity.viewModel.timedAuditState.value
+        org.junit.Assert.assertTrue("Audit must record samples", audit.sampleCount > 0)
+        org.junit.Assert.assertTrue("Audit must finish and score", audit.finished && audit.overallScore > 0)
+
+        // Test 3: Palm Rejection Test Mode
+        composeRule.onNodeWithTag("mode_pill_palm_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palm_test_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("palm_test_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 30f, centerY),
+                end = Offset(centerX + 30f, centerY),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Palm Test must record contact events",
+            composeRule.activity.viewModel.palmTestState.value.fingerOrPalmEvents > 0
+        )
+
+        // Test 4: Nib Wear & 360° Tilt Compass Test Mode
+        composeRule.onNodeWithTag("mode_pill_nib_tilt_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nib_tilt_test_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("nib_tilt_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 25f, centerY - 15f),
+                end = Offset(centerX + 25f, centerY + 15f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Nib & Tilt Test must score samples",
+            composeRule.activity.viewModel.nibTiltTestState.value.sampleCount > 0
+        )
+
+        // Test 5: Burst Speed & Flick Race Test Mode
+        composeRule.onNodeWithTag("mode_pill_burst_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("burst_speed_mode_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("burst_start_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        // Strike first target at center (0.50, 0.50)
+        composeRule.onNodeWithTag("burst_test_pad").performScrollTo().performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Burst Speed Test must record hit target reaction time",
+            composeRule.activity.viewModel.burstSpeedTestState.value.targetIndex >= 1
+        )
+
+        // Bottom-Bar Mode: 30 Tests Arena
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tests_arena_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_card_edge_bezel_test"))
+        composeRule.onNodeWithTag("suite_card_edge_bezel_test").performClick()
+        composeRule.waitForIdle()
+
+        // Test 7: Edge Sweep Interactive Pad
+        composeRule.onNodeWithTag("suite_test_screen_edge_bezel_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_test_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(10f, 10f),
+                end = Offset(width - 10f, 10f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        val edgeProg = composeRule.activity.viewModel.suiteTestsProgress.value[LabWorkspaceMode.EDGE_BEZEL_TEST]
+        org.junit.Assert.assertTrue("Edge Bezel test must record samples", (edgeProg?.sampleCount ?: 0) > 0)
+
+        // Test 15: VSync & Burst Batching top mode pill
+        composeRule.onNodeWithTag("mode_pill_batch_sync_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_batch_sync_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_test_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(centerX - 30f, centerY - 20f),
+                end = Offset(centerX + 30f, centerY + 20f),
+                durationMillis = 90
+            )
+        }
+        composeRule.waitForIdle()
+        val batchProg = composeRule.activity.viewModel.suiteTestsProgress.value[LabWorkspaceMode.BATCH_SYNC_TEST]
+        org.junit.Assert.assertTrue("Batch Sync test must record samples", (batchProg?.sampleCount ?: 0) > 0)
+
+        // Return to Bench Labs cleanly (resumes active Tests Arena tab, then switch to Canvas tab)
+        composeRule.onNodeWithTag("mode_pill_bench").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tests_arena_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_canvas").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Precision S Pen Digitizer Canvas").assertIsDisplayed()
+    }
+
+    @Test
+    fun pressure4096InteractiveCanvasPlotsLiveCurve() {
+        composeRule.onNodeWithTag("canvas_submode_pressure_4096").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_4096_live_curve_card").assertIsDisplayed()
+
+        val vm = composeRule.activity.viewModel
+        val now = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        val pressures = floatArrayOf(0.15f, 0.45f, 0.85f)
+        val actions = intArrayOf(
+            android.view.MotionEvent.ACTION_DOWN,
+            android.view.MotionEvent.ACTION_MOVE,
+            android.view.MotionEvent.ACTION_MOVE
+        )
+        composeRule.runOnUiThread {
+            for (i in pressures.indices) {
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 80f + i * 60f
+                        y = 120f + i * 25f
+                        pressure = pressures[i]
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now,
+                    now + i * 10L,
+                    actions[i],
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.onMotionEvent(ev, recordStrokeOnCanvas = true)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "0-4096 live curve must plot stroke points",
+            vm.pressureCurvePoints.value.size >= 3
+        )
+        org.junit.Assert.assertTrue(
+            "0-4096 curve must capture levels > 2000",
+            vm.pressureCurvePoints.value.any { it.level4096 > 2000 }
+        )
+
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_4096_oscilloscope_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pressure_4096_oscilloscope_pad").performTouchInput {
+            swipe(
+                start = Offset(centerX - 40f, centerY),
+                end = Offset(centerX + 40f, centerY + 10f),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun touchToVisualLatencyScreenMeasuresStylusStrokesMs() {
+        composeRule.onNodeWithTag("mode_pill_touch_to_visual_latency").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_open_t2v_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("touch_to_visual_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("t2v_pipeline_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("t2v_smoothness_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("t2v_stroke_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("t2v_latency_chart").performScrollTo().assertIsDisplayed()
+
+        val vm = composeRule.activity.viewModel
+        val base = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        composeRule.runOnUiThread {
+            for (step in 0..2) {
+                val action = if (step == 0) android.view.MotionEvent.ACTION_DOWN else android.view.MotionEvent.ACTION_MOVE
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 40f + step * 50f
+                        y = 80f + step * 20f
+                        pressure = 0.6f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base,
+                    base + step * 8L,
+                    action,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordTouchToVisualMotionEvent(ev)
+                ev.recycle()
+            }
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        composeRule.waitForIdle()
+
+        val state = vm.touchToVisualState.value
+        org.junit.Assert.assertTrue("Touch-to-Visual must record samples", state.sampleCount >= 3)
+        org.junit.Assert.assertTrue("Touch-to-Visual must track stylus samples", state.stylusSampleCount >= 3)
+        org.junit.Assert.assertTrue("Touch-to-Visual total latency must be >= 0 ms", state.lastTotalMs >= 0.0)
+
+        composeRule.onNodeWithTag("t2v_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.touchToVisualState.value.sampleCount)
+    }
+
+    @Test
+    fun hoverHeightAndTiltAngleScreenMeasuresStylusHover() {
+        composeRule.onNodeWithTag("mode_pill_hover_tilt_lab").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_open_tilt_lab_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("hover_height_tilt_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_tilt_metrics_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_tilt_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_tilt_chart").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hover_tilt_rose_card").performScrollTo().assertIsDisplayed()
+
+        val vm = composeRule.activity.viewModel
+        val base = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        val distances = floatArrayOf(0.25f, 0.85f)
+        composeRule.runOnUiThread {
+            for (i in distances.indices) {
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 110f + i * 30f
+                        y = 95f + i * 15f
+                        setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, distances[i])
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.55f)
+                        setAxisValue(android.view.MotionEvent.AXIS_ORIENTATION, 0.8f)
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base,
+                    base + i * 10L,
+                    android.view.MotionEvent.ACTION_HOVER_MOVE,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordHoverTiltMotionEvent(ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hoverState = vm.hoverTiltLabState.value
+        org.junit.Assert.assertTrue("Must record hover events", hoverState.hoverEventCount >= 2)
+        org.junit.Assert.assertTrue("Max hover Z must reach >= 0.8f", hoverState.maxHoverDist >= 0.8f)
+        org.junit.Assert.assertTrue("Peak tilt must exceed 20 deg", hoverState.peakTiltDeg > 20f)
+        org.junit.Assert.assertTrue("Multiple Z bands must be covered", hoverState.hoverBandHits.size >= 2)
+
+        composeRule.onNodeWithTag("hover_tilt_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.hoverTiltLabState.value.hoverEventCount)
+    }
+
+    @Test
+    fun airActionsAndBluetoothValidatorTestsClicksAndGestures() {
+        composeRule.onNodeWithTag("mode_pill_air_actions_validator").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_bt_open_validator_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("air_actions_validation_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("air_validator_status_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_validator_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_validator_checklist").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_validator_bt_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_validator_log_card").performScrollTo().assertIsDisplayed()
+
+        val vm = composeRule.activity.viewModel
+        composeRule.runOnUiThread {
+            // Single click via BLE remote camera key
+            vm.onHardwareKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CAMERA)
+            )
+            vm.onHardwareKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CAMERA)
+            )
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(120, java.util.concurrent.TimeUnit.MILLISECONDS)
+        composeRule.runOnUiThread {
+            // Double click within 40..650ms window + Long press (>400ms hold)
+            vm.onHardwareKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CAMERA)
+            )
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(450, java.util.concurrent.TimeUnit.MILLISECONDS)
+        composeRule.runOnUiThread {
+            vm.onHardwareKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CAMERA)
+            )
+            // Directional Air Action key
+            vm.onHardwareKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+            )
+            // Hover + Primary Barrel button combo
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 120f
+                    y = 140f
+                    setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.5f)
+                }
+            )
+            val ev = android.view.MotionEvent.obtain(
+                now,
+                now,
+                android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1,
+                props,
+                coords,
+                0,
+                android.view.MotionEvent.BUTTON_STYLUS_PRIMARY,
+                1f,
+                1f,
+                0,
+                0,
+                android.view.InputDevice.SOURCE_STYLUS,
+                0
+            )
+            vm.recordAirValidatorMotionEvent(ev)
+            ev.recycle()
+        }
+        composeRule.waitForIdle()
+
+        val airState = vm.airActionsValidatorState.value
+        org.junit.Assert.assertTrue("Single click must validate", airState.singleClickValidated)
+        org.junit.Assert.assertTrue("Double click must validate", airState.doubleClickValidated)
+        org.junit.Assert.assertTrue("Long press must validate", airState.longPressValidated)
+        org.junit.Assert.assertTrue("Hover + barrel combo must validate", airState.hoverComboValidated)
+        org.junit.Assert.assertTrue("Directional air gesture must validate", airState.airGestureValidated)
+        org.junit.Assert.assertTrue("Score must be >= 66%", airState.validationScorePct >= 66)
+
+        composeRule.onNodeWithTag("air_validator_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.airActionsValidatorState.value.validationScorePct)
+    }
+
+    @Test
+    fun nextLevelDiagnosticModeSuperComplexOnlyAndGlobalManualWork() {
+        val exactBottomText =
+            "If you want another method, You can go to *#0*#, If you have no sim or Dial app. type (+30012012732+ in calculator and type *#0*#. Then go to S-PEN and choose the methods also if you want to exit, press the power button or bixby button or vol button and if you hear a loud TRRIK! Its normal just the camera ois getting in place or the amplifier"
+
+        // 1. Top manual & bottom *#0*# notice show on Canvas, Status, Wacom & Subsys modes
+        composeRule.onNodeWithTag("global_top_manual_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_bottom_method_notice").assertIsDisplayed()
+        composeRule.onNodeWithText(exactBottomText).assertExists()
+
+        // Expand top manual on Canvas
+        composeRule.onNodeWithTag("global_top_manual_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("global_top_manual_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_top_manual_toggle").performClick()
+        composeRule.waitForIdle()
+
+        // 2. Next-Level Diagnostic Mode MUST NOT appear when Super Complex Mode is OFF
+        composeRule.onNodeWithTag("mode_pill_next_level_diagnostic").assertDoesNotExist()
+        composeRule.onNodeWithTag("bottom_next_level_mode_tab").assertDoesNotExist()
+
+        val vm = composeRule.activity.viewModel
+        composeRule.runOnUiThread {
+            vm.selectWorkspaceMode(LabWorkspaceMode.NEXT_LEVEL_DIAGNOSTIC)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            "Next-Level mode must stay blocked while Super Complex Mode is OFF",
+            LabWorkspaceMode.BENCH,
+            vm.workspaceMode.value
+        )
+
+        // Check Status Mode also shows global manual & bottom method notice
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("global_top_manual_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_bottom_method_notice").assertIsDisplayed()
+
+        // Return to Bench -> Wacom & Subsys still show manual & bottom notice and NO Next-Level button yet
+        composeRule.onNodeWithTag("mode_pill_bench").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("global_top_manual_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_bottom_method_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_open_next_level_button").assertDoesNotExist()
+
+        // 3. Enable Super Complex Mode via Settings -> Next-Level mode appears in top pills, bottom bar, Wacom & Subsys!
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("super_complex_mode_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mode_pill_next_level_diagnostic").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_next_level_mode_tab").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_open_next_level_button").assertIsDisplayed()
+
+        // Verify Subsys tab also shows launcher button
+        composeRule.onNodeWithTag("nav_tab_subsystem_hub").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("global_top_manual_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("global_bottom_method_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_open_next_level_button").performScrollTo().assertIsDisplayed()
+
+        // 4. Open Next-Level Diagnostic Lab from bottom dock button
+        composeRule.onNodeWithTag("bottom_next_level_mode_tab").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("next_level_diagnostic_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_manual_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_arena_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_pad").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_measurements_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_khz_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_bt_signal_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_breakdown_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_waveform_chart").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_force_hysteresis_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_tilt_polar_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_deadzone_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_asic_hex_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_histogram_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_rf_waterfall_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_smoothness_fusion_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_protector_magnet_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_register_bank_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_bottom_method_card").performScrollTo().assertIsDisplayed()
+
+        // Verify Hex Freeze toggle and 24-cell dead-zone grid tap
+        composeRule.onNodeWithTag("next_level_hex_freeze_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FROZEN").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_hex_freeze_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("next_level_grid_cell_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 5. Simulate hovering + button IRQ + contacting + 4096 sweep + tilt + writing across pad bounds
+        val base = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        composeRule.runOnUiThread {
+            // Hover Z + Barrel Button IRQ combo events
+            for (h in 0..1) {
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 40f + h * 150f
+                        y = 40f + h * 80f
+                        setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.45f + h * 0.25f)
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.45f)
+                        orientation = if (h == 0) 0.4f else 2.2f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base,
+                    base + h * 8L,
+                    android.view.MotionEvent.ACTION_HOVER_MOVE,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    if (h == 1) android.view.MotionEvent.BUTTON_STYLUS_PRIMARY else 0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordNextLevelMotionEvent(ev, padWidth = 300f, padHeight = 220f)
+                ev.recycle()
+            }
+            // Contacting + 4-tier Force Staircase (Feather -> Light -> Medium -> Heavy) + Writing strokes
+            val pressures = floatArrayOf(0.05f, 0.25f, 0.50f, 0.85f, 0.40f)
+            val xs = floatArrayOf(30f, 110f, 190f, 270f, 285f)
+            val ys = floatArrayOf(30f, 75f, 130f, 185f, 200f)
+            for (step in pressures.indices) {
+                val action = if (step == 0) android.view.MotionEvent.ACTION_DOWN else android.view.MotionEvent.ACTION_MOVE
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = xs[step]
+                        y = ys[step]
+                        pressure = pressures[step]
+                        touchMajor = 10f
+                        touchMinor = 6f
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.48f)
+                        orientation = step * 1.1f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base + 20L,
+                    base + 20L + step * 8L,
+                    action,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordNextLevelMotionEvent(ev, padWidth = 300f, padHeight = 220f)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nlState = vm.nextLevelState.value
+        org.junit.Assert.assertTrue("Hovering test must pass", nlState.hoveringPassed)
+        org.junit.Assert.assertTrue("Contacting test must pass", nlState.contactingPassed)
+        org.junit.Assert.assertTrue("Writing test must pass", nlState.writingPassed)
+        org.junit.Assert.assertTrue("4096 Force staircase test must pass", nlState.forceStaircasePassed)
+        org.junit.Assert.assertTrue("360° Polar tilt test must pass", nlState.tiltAzimuthPassed)
+        org.junit.Assert.assertTrue("Dead-zone 24-cell grid test must pass", nlState.deadZoneGridPassed)
+        org.junit.Assert.assertTrue("Barrel button IRQ test must pass", nlState.buttonComboPassed)
+        org.junit.Assert.assertTrue("Palm isolation test must pass", nlState.palmRejectionPassed)
+        org.junit.Assert.assertTrue("Peak pressure must exceed 1000", nlState.peakContactPressure4096 > 1000)
+        org.junit.Assert.assertTrue("Hysteresis samples must be recorded", nlState.hysteresisSamples.isNotEmpty())
+        org.junit.Assert.assertTrue("Raw hex frames must be populated", nlState.rawHexFrames.isNotEmpty())
+        org.junit.Assert.assertTrue("Trajectory smoothness test 9 must pass", nlState.trajectorySmoothnessPassed)
+        org.junit.Assert.assertTrue("Magnet flux test 10 must pass", nlState.magnetInterferencePassed)
+        org.junit.Assert.assertTrue("Screen protector test 11 must pass", nlState.screenProtectorPassed)
+        org.junit.Assert.assertTrue("Edge/parallax test 12 must pass", nlState.edgeCornerParallaxPassed)
+        org.junit.Assert.assertTrue("RF waterfall history must populate", nlState.rfWaterfallHistory.isNotEmpty())
+
+        // 6. Disabling Super Complex Mode hides Next-Level mode & exits back to Bench cleanly
+        composeRule.runOnUiThread {
+            vm.setSuperComplexMode(false)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(LabWorkspaceMode.BENCH, vm.workspaceMode.value)
+        composeRule.onNodeWithTag("mode_pill_next_level_diagnostic").assertDoesNotExist()
+        composeRule.onNodeWithTag("bottom_next_level_mode_tab").assertDoesNotExist()
+    }
+
+    @Test
+    fun canvasHeatmapModesTrackForceUniformityAndOtherHeatmaps() {
+        val vm = composeRule.activity.viewModel
+
+        // Heatmap HUD is hidden while OFF
+        composeRule.onNodeWithTag("canvas_heatmap_mode_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_heatmap_hud_overlay").assertDoesNotExist()
+
+        // 1. Switch to Visual Pressure Distribution & Uniformity Heatmap Overlay
+        composeRule.onNodeWithTag("canvas_heatmap_pressure_distribution").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("canvas_heatmap_hud_overlay").assertIsDisplayed()
+
+        // Feed uniform 0.50f (~2048/4096) stylus events across multiple spatial cells on canvas
+        val base = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        composeRule.runOnUiThread {
+            for (step in 0..5) {
+                val action = if (step == 0) android.view.MotionEvent.ACTION_DOWN else android.view.MotionEvent.ACTION_MOVE
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 25f + step * 35f
+                        y = 30f + step * 25f
+                        pressure = 0.50f
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.35f)
+                        orientation = 1.2f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base,
+                    base + step * 8L,
+                    action,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.onMotionEvent(ev, recordStrokeOnCanvas = true)
+                vm.recordCanvasHeatmapEvent(ev, canvasWidth = 260f, canvasHeight = 200f)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val heat = vm.canvasHeatmapState.value
+        org.junit.Assert.assertTrue("Multiple spatial cells must activate", heat.activeCellsCount >= 3)
+        org.junit.Assert.assertTrue("Uniform force application should score >= 80% uniformity", heat.uniformityIndexPct >= 80f)
+        org.junit.Assert.assertTrue("Shannon entropy must be positive", heat.shannonEntropyBits > 0f)
+
+        // 2. Cycle through Velocity Field, Tilt Field, Lag/Dwell, and EMR Flux heatmaps
+        composeRule.onNodeWithTag("canvas_heatmap_velocity_field").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(com.example.data.model.CanvasHeatmapMode.VELOCITY_FIELD, vm.canvasHeatmapState.value.activeMode)
+
+        composeRule.onNodeWithTag("canvas_heatmap_tilt_gradient").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(com.example.data.model.CanvasHeatmapMode.TILT_GRADIENT, vm.canvasHeatmapState.value.activeMode)
+
+        composeRule.onNodeWithTag("canvas_heatmap_latency_dwell").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(com.example.data.model.CanvasHeatmapMode.LATENCY_DWELL, vm.canvasHeatmapState.value.activeMode)
+
+        composeRule.onNodeWithTag("canvas_heatmap_emr_coil_flux").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(com.example.data.model.CanvasHeatmapMode.EMR_COIL_FLUX, vm.canvasHeatmapState.value.activeMode)
+
+        // 3. Clear canvas resets heatmap cells
+        composeRule.onNodeWithTag("clear_canvas_button").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.canvasHeatmapState.value.activeCellsCount)
+
+        composeRule.onNodeWithTag("canvas_heatmap_off").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("canvas_heatmap_hud_overlay").assertDoesNotExist()
+    }
+
+    @Test
+    fun micro100SuperLittleTestsSuiteWorksEndToEnd() {
+        val vm = composeRule.activity.viewModel
+
+        // Launch 100 Super-Little Tests via 15 Tests Hub card
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_open_micro_100_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("micro_100_suite_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("micro_100_matrix_grid").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("micro_100_inspector_card").performScrollTo().assertIsDisplayed()
+
+        org.junit.Assert.assertEquals(100, vm.micro100State.value.tests.size)
+
+        // Tap tile #45 inside 10x10 matrix and verify inspector selection updates
+        composeRule.onNodeWithTag("micro_test_tile_45").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(45, vm.micro100State.value.selectedTestId)
+
+        // Filter domain to D01 Force (scroll outer vertical column up to domain row first, then horizontal scroll inside row)
+        composeRule.onNodeWithTag("micro_100_domain_row").performScrollTo()
+        composeRule.onNodeWithTag("micro_domain_force").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(com.example.data.model.MicroTestDomain.FORCE, vm.micro100State.value.activeDomain)
+
+        // Simulate rich hover + tilt + 4-tier force + barrel button IRQ sweep on probe pad
+        val base = android.os.SystemClock.uptimeMillis()
+        val props = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            }
+        )
+        composeRule.runOnUiThread {
+            for (h in 0..1) {
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 15f + h * 150f
+                        y = 15f + h * 60f
+                        setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, if (h == 0) 0.15f else 0.72f)
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.55f)
+                        orientation = 1.0f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base,
+                    base + h * 8L,
+                    android.view.MotionEvent.ACTION_HOVER_MOVE,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    android.view.MotionEvent.BUTTON_STYLUS_PRIMARY,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordMicro100MotionEvent(ev, probeWidth = 300f, probeHeight = 144f)
+                ev.recycle()
+            }
+
+            val pressures = floatArrayOf(0.05f, 0.30f, 0.65f, 0.90f, 0.10f)
+            for (i in pressures.indices) {
+                val action = if (i == 0) android.view.MotionEvent.ACTION_DOWN else android.view.MotionEvent.ACTION_MOVE
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 20f + i * 62f
+                        y = 15f + i * 28f
+                        pressure = pressures[i]
+                        touchMajor = 10f
+                        touchMinor = 6f
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.6f)
+                        orientation = i * 1.1f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    base + 20L,
+                    base + 20L + i * 8L,
+                    action,
+                    1,
+                    props,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    android.view.InputDevice.SOURCE_STYLUS,
+                    0
+                )
+                vm.recordMicro100MotionEvent(ev, probeWidth = 300f, probeHeight = 144f)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val mState = vm.micro100State.value
+        org.junit.Assert.assertTrue("Multiple micro-tests must pass after stylus sweep", mState.passedCount >= 18)
+        org.junit.Assert.assertTrue("Probe cells must activate", mState.hitProbeCells.size >= 4)
+
+        // Reset 100 clears pass count back to 0
+        composeRule.onNodeWithTag("micro_100_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.micro100State.value.passedCount)
+
+        // Verify Sub-Views (Domain Health & Register Bank) and Auto-Probe button
+        composeRule.onNodeWithTag("micro_100_subview_row").performScrollTo()
+        composeRule.onNodeWithTag("micro_100_subview_domain_gauges").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("micro_100_domain_health_card").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("micro_100_subview_row").performScrollTo()
+        composeRule.onNodeWithTag("micro_100_subview_register_diff").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("micro_100_register_bank_card").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("micro_100_subview_row").performScrollTo()
+        composeRule.onNodeWithTag("micro_100_auto_probe_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, vm.micro100State.value.autoProbeRuns)
+    }
+
+    @Test
+    fun full30TestsScreenProtectorMagnetEdgeGridAndPredictionWork() {
+        val vm = composeRule.activity.viewModel
+
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tests_arena_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_open_ipad_pro_button").performScrollTo().assertIsDisplayed()
+
+        // Test #16: Screen Protector Attenuation
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_card_screen_protector_test"))
+        composeRule.onNodeWithTag("suite_card_screen_protector_test").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_screen_protector_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_test_pad").performScrollTo().performTouchInput {
+            swipe(start = Offset(40f, 40f), end = Offset(200f, 120f), durationMillis = 70)
+        }
+        composeRule.waitForIdle()
+        val guardProg = vm.suiteTestsProgress.value[LabWorkspaceMode.SCREEN_PROTECTOR_TEST]
+        org.junit.Assert.assertTrue("Screen protector test must record samples", (guardProg?.sampleCount ?: 0) > 0)
+
+        // Test #17: Magnet Interference Flux
+        composeRule.onNodeWithTag("mode_pill_magnet_interference_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_magnet_interference_test").assertIsDisplayed()
+
+        // Test #18: Samsung Note 16-Zone Edge & Corner Accuracy Grid
+        composeRule.onNodeWithTag("mode_pill_note_edge_corner_grid_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_note_edge_corner_grid_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_test_pad").performScrollTo().performTouchInput {
+            swipe(start = Offset(10f, 10f), end = Offset(width - 10f, height - 10f), durationMillis = 80)
+        }
+        composeRule.waitForIdle()
+        val noteEdgeProg = vm.suiteTestsProgress.value[LabWorkspaceMode.NOTE_EDGE_CORNER_GRID_TEST]
+        org.junit.Assert.assertTrue("Note edge grid must activate zones", (noteEdgeProg?.hitZones?.size ?: 0) >= 2)
+
+        // Test #30: Prediction Accuracy Overlay
+        composeRule.onNodeWithTag("mode_pill_prediction_accuracy_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_prediction_accuracy_test").assertIsDisplayed()
+    }
+
+    @Test
+    fun ipadPencilProModeAndDataLogsInAppReaderAndReportExportWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Open iPad Pencil Pro & M2/M4 Hover Mode
+        composeRule.onNodeWithTag("mode_pill_ipad_pencil_pro_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("ipad_pencil_pro_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("ipad_hover_preview_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ipad_squeeze_barrel_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ipad_haptic_trigger_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ipad_prediction_pad").performScrollTo().assertIsDisplayed()
+
+        // Trigger Barrel Roll, Squeeze, Double-Tap & Haptic Pulse
+        composeRule.onNodeWithTag("ipad_sim_barrel_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("ipad_sim_squeeze_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("ipad_sim_double_tap_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("ipad_haptic_detent_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val ipadSt = vm.iPadPencilProState.value
+        org.junit.Assert.assertTrue("Barrel roll angle must advance", ipadSt.barrelRollDeg > 0f)
+        org.junit.Assert.assertEquals(1, ipadSt.squeezeCount)
+        org.junit.Assert.assertEquals(1, ipadSt.doubleTapCount)
+        org.junit.Assert.assertTrue("Haptic triggers must count >= 3", ipadSt.hapticPulseCount >= 3)
+
+        // Reset & save report to database
+        composeRule.onNodeWithTag("ipad_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.iPadPencilProState.value.squeezeCount)
+
+        composeRule.onNodeWithTag("ipad_sim_squeeze_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("ipad_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 2. Verify ReportExporter PDF round-trip read without "Failed to read file"
+        val pdfBytes = "%PDF-1.4\n%test\n".toByteArray()
+        val openRes = com.example.hardware.ReportExporter.createOpenIntent(
+            composeRule.activity,
+            "spen_test_read.pdf",
+            "application/pdf",
+            pdfBytes
+        )
+        org.junit.Assert.assertTrue(
+            "createOpenIntent must succeed: ${openRes.exceptionOrNull()?.stackTraceToString()}",
+            openRes.isSuccess
+        )
+        val uri = openRes.getOrThrow().data!!
+        val readBack = com.example.hardware.ReportExporter.readBytesFromUri(composeRule.activity, uri)
+        org.junit.Assert.assertTrue("readBytesFromUri must read exported file cleanly", readBack.isSuccess)
+        org.junit.Assert.assertEquals(pdfBytes.size, readBack.getOrThrow().size)
+
+        // 3. Open Data Logs and verify Read in-app report reader opens cleanly
+        composeRule.onNodeWithTag("mode_pill_bench").performScrollTo().performClick()
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3000L) { vm.savedSessions.value.isNotEmpty() }
+        val firstSessionId = vm.savedSessions.value.first().id
+        composeRule.onNodeWithTag("logs_lazy_list")
+            .performScrollToNode(hasTestTag("read_report_$firstSessionId"))
+        composeRule.onNodeWithTag("read_report_$firstSessionId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("in_app_report_reader_dialog").assertIsDisplayed()
+    }
+}
+

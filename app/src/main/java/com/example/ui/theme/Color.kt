@@ -1,0 +1,77 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Technical Oscilloscope Dark Palette (Normal / Standard)
+val LabObsidian = Color(0xFF0A0E14)
+val LabSurface = Color(0xFF111722)
+val LabSurfaceElevated = Color(0xFF182232)
+val LabOutline = Color(0xFF283548)
+val LabTextPrimary = Color(0xFFEBF2FA)
+val LabTextSecondary = Color(0xFF91A3B8)
+
+// Signal & Channel Accents
+val CyanHover = Color(0xFF00E5FF)
+val CyanHoverDim = Color(0xFF004C59)
+val EmeraldActive = Color(0xFF00E676)
+val EmeraldActiveDim = Color(0xFF004D27)
+val AmberWarning = Color(0xFFFFB300)
+val AmberWarningDim = Color(0xFF4D3600)
+val CoralSpike = Color(0xFFFF5252)
+val CoralSpikeDim = Color(0xFF4D1414)
+val VioletTilt = Color(0xFFB388FF)
+
+// Complex Testing Dark Palette (Deep Teal / Cobalt Instrumentation)
+val ComplexObsidian = Color(0xFF07111A)
+val ComplexSurface = Color(0xFF0D1D2C)
+val ComplexSurfaceElevated = Color(0xFF13293D)
+val ComplexOutline = Color(0xFF1F4568)
+val ComplexTeal = Color(0xFF18FFFF)
+val ComplexMint = Color(0xFF69F0AE)
+
+// Super Complex Hyper-Telemetry Dark Palette (Obsidian Plum + Electric Violet / Gold)
+val SuperObsidian = Color(0xFF0F091A)
+val SuperSurface = Color(0xFF18102B)
+val SuperSurfaceElevated = Color(0xFF241840)
+val SuperOutline = Color(0xFF452E75)
+val SuperViolet = Color(0xFFD08BFF)
+val SuperGold = Color(0xFFFFD54F)
+val SuperPink = Color(0xFFFF5CA8)
+
+// Hayman Overclock Dark Palette (Crimson Charcoal + High-Gain Coral / Amber)
+val HaymanObsidian = Color(0xFF16080B)
+val HaymanSurface = Color(0xFF230E13)
+val HaymanSurfaceElevated = Color(0xFF33151C)
+val HaymanOutline = Color(0xFF632734)
+val HaymanCoral = Color(0xFFFF5252)
+val HaymanAmber = Color(0xFFFFAB40)
+val HaymanLaser = Color(0xFFFF80AB)
+
+// Drafting Blueprint Light Palette (Normal)
+val BlueprintBg = Color(0xFFF3F6FA)
+val BlueprintSurface = Color(0xFFFFFFFF)
+val BlueprintSurfaceVariant = Color(0xFFE5ECF5)
+val BlueprintOutline = Color(0xFFC2CFE0)
+val BlueprintTextPrimary = Color(0xFF0D1B2A)
+val BlueprintTextSecondary = Color(0xFF4A5D75)
+val BlueprintPrimary = Color(0xFF0077B6)
+val BlueprintSecondary = Color(0xFF00875A)
+val BlueprintTertiary = Color(0xFFB45309)
+
+// Super Complex Light Palette
+val SuperLightBg = Color(0xFFF5F0FF)
+val SuperLightSurface = Color(0xFFFFFFFF)
+val SuperLightSurfaceVariant = Color(0xFFEAE0FA)
+val SuperLightOutline = Color(0xFFC2AEEB)
+val SuperLightPrimary = Color(0xFF6D28D9)
+val SuperLightSecondary = Color(0xFF0F766E)
+val SuperLightTertiary = Color(0xFFC2410C)
+
+// Hayman Light Palette
+val HaymanLightBg = Color(0xFFFFF2F2)
+val HaymanLightSurface = Color(0xFFFFFFFF)
+val HaymanLightSurfaceVariant = Color(0xFFFCE3E3)
+val HaymanLightOutline = Color(0xFFE5A5A5)
+val HaymanLightPrimary = Color(0xFFB91C1C)
+val HaymanLightSecondary = Color(0xFFB45309)
+val HaymanLightTertiary = Color(0xFF7C2D12)

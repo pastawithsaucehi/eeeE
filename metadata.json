@@ -1,0 +1,6 @@
+{
+  "name": "S Pen Lab",
+  "description": "Lightweight S Pen and stylus precision tester for Galaxy Note 8 through Note 20 featuring hover, latency, 4096-level pressure curves, Air Actions/Bluetooth validation, real-time sensor oscilloscope, and CSV/JSON export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

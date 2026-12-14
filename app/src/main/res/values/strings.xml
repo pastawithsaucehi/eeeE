@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">S Pen Lab</string>
+    <string name="global_manual_title">S Pen Lab Field Manual</string>
+    <string name="hw_test_dial_method_notice">If you want another method, You can go to *#0*#, If you have no sim or Dial app. type (+30012012732+ in calculator and type *#0*#. Then go to S-PEN and choose the methods also if you want to exit, press the power button or bixby button or vol button and if you hear a loud TRRIK! Its normal just the camera ois getting in place or the amplifier</string>
+</resources>
