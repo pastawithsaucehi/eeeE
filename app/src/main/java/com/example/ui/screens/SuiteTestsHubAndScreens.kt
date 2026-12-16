@@ -204,14 +204,14 @@ fun TestsArenaBottomTabScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (basicModeEnabled) "5-Test Essential Suite" else "30-Test Diagnostic Suite",
+                                text = if (basicModeEnabled) "5-Test Essential Suite" else "36-Test Diagnostic Suite",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
                                 text = if (basicModeEnabled) {
                                     "Simple S Pen checks: calibration, audit, palm, tilt & speed"
                                 } else {
-                                    "Hardware, digitizer, protector, magnet, Note edges & prediction"
+                                    "Hardware, digitizer, FFT/ENOB, Poincaré, 24-sector tilt & physics impulse"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -347,6 +347,93 @@ fun TestsArenaBottomTabScreen(
                             contentDescription = "Open iPad Pencil Pro Lab",
                             tint = VioletTilt
                         )
+                    }
+                }
+            }
+
+            // Quick Launchers for v3.8 Quantum DSP/FFT, Physics Ink, and 3D Gimbal Labs
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, primary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.QUANTUM_FFT_LAB) }
+                            .testTag("suite_open_fft_lab_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "DSP / FFT",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = primary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "16-bin Hann + ENOB",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = secondary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, secondary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.PHYSICS_VECTOR_LAB) }
+                            .testTag("suite_open_physics_lab_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Physics Ink",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = secondary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Force N & Vectors",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tertiary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, tertiary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.PARALLAX_OPTICS_LAB) }
+                            .testTag("suite_open_parallax_lab_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "3D Gimbal",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = tertiary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Parallax & 24° Rose",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -886,6 +973,87 @@ fun DynamicSuiteTestScreen(
                                     drawCircle(secondary.copy(alpha = 0.35f), radius = 18.dp.toPx(), center = c)
                                 }
                             }
+                        }
+
+                        LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST -> {
+                            val cx = w / 2f
+                            val cy = h / 2f
+                            val ringR = min(w, h) * 0.36f
+                            for (sec in 0 until 24) {
+                                val hit = sec in progress.hitZones
+                                drawArc(
+                                    color = if (hit) secondary else outline.copy(alpha = 0.25f),
+                                    startAngle = sec * 15f - 90f,
+                                    sweepAngle = 12f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - ringR, cy - ringR),
+                                    size = Size(ringR * 2f, ringR * 2f),
+                                    style = Stroke(width = if (hit) 8.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+
+                        LabWorkspaceMode.MICRO_SPIRAL_TEST -> {
+                            val cx = w / 2f
+                            val cy = h / 2f
+                            val maxR = min(w, h) * 0.42f
+                            for (ring in 0 until 8) {
+                                val frac = (ring + 1) / 8f
+                                val hit = ring in progress.hitZones
+                                drawCircle(
+                                    color = if (hit) secondary else VioletTilt.copy(alpha = 0.35f),
+                                    radius = maxR * frac,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = if (hit) 3.dp.toPx() else 1.2.dp.toPx())
+                                )
+                            }
+                        }
+
+                        LabWorkspaceMode.FFT_SPECTRUM_TEST -> {
+                            val count = 16
+                            val barW = (w * 0.84f) / count
+                            for (b in 0 until count) {
+                                val hit = b in progress.hitZones
+                                val barH = h * (0.20f + (b / 15f) * 0.55f)
+                                drawRoundRect(
+                                    color = if (hit) secondary.copy(alpha = 0.85f) else outline.copy(alpha = 0.20f),
+                                    topLeft = Offset(w * 0.08f + b * barW + 2f, h * 0.85f - barH),
+                                    size = Size((barW - 4f).coerceAtLeast(3f), barH),
+                                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                                )
+                            }
+                        }
+
+                        LabWorkspaceMode.POINCARE_JITTER_TEST -> {
+                            drawLine(
+                                color = VioletTilt.copy(alpha = 0.5f),
+                                start = Offset(w * 0.1f, h * 0.9f),
+                                end = Offset(w * 0.9f, h * 0.1f),
+                                strokeWidth = 2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                            )
+                            drawCircle(
+                                color = secondary.copy(alpha = 0.32f),
+                                radius = min(w, h) * 0.18f,
+                                center = Offset(w * 0.5f, h * 0.5f),
+                                style = Stroke(1.8.dp.toPx())
+                            )
+                        }
+
+                        LabWorkspaceMode.FORCE_IMPULSE_TEST,
+                        LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST -> {
+                            val wavePath = Path()
+                            val steps = 36
+                            for (i in 0..steps) {
+                                val px = (i / steps.toFloat()) * w
+                                val py = h * 0.5f + kotlin.math.sin(i * 0.45f) * (h * 0.24f)
+                                if (i == 0) wavePath.moveTo(px, py) else wavePath.lineTo(px, py)
+                            }
+                            drawPath(
+                                path = wavePath,
+                                color = accentColor.copy(alpha = 0.45f),
+                                style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f)))
+                            )
                         }
 
                         else -> {

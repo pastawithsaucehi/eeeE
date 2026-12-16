@@ -31,7 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
@@ -51,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -92,12 +95,15 @@ fun PenArcadeScreen(
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
     val outline = MaterialTheme.colorScheme.outline
+    val errorColor = MaterialTheme.colorScheme.error
     val bgColor = MaterialTheme.colorScheme.background
 
     val modeAccent = when (arcadeState.subMode) {
         ArcadeSubMode.TARGET_BLITZ -> primary
         ArcadeSubMode.FORCE_RIBBON -> VioletTilt
         ArcadeSubMode.DARE_ROULETTE -> tertiary
+        ArcadeSubMode.HOVER_DEFUSE -> errorColor
+        ArcadeSubMode.TILT_SLALOM -> secondary
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "arcade_pulse")
@@ -163,18 +169,26 @@ fun PenArcadeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    StatusBadge(
-                        text = "${arcadeState.score} PTS",
-                        color = secondary
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (arcadeState.highScore > 0) {
+                            StatusBadge(
+                                text = "BEST ${arcadeState.highScore}",
+                                color = VioletTilt,
+                                compact = true
+                            )
+                        }
+                        StatusBadge(
+                            text = "${arcadeState.score} PTS",
+                            color = secondary
+                        )
+                    }
                 }
 
-                // 3 Interactive Arcade Sub-Modes
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // 5 Interactive Arcade Sub-Modes (all visible in 2-row grid without horizontal clipping)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ArcadeSubMode.entries.forEach { mode ->
                         val active = arcadeState.subMode == mode
@@ -182,18 +196,22 @@ fun PenArcadeScreen(
                             ArcadeSubMode.TARGET_BLITZ -> primary
                             ArcadeSubMode.FORCE_RIBBON -> VioletTilt
                             ArcadeSubMode.DARE_ROULETTE -> tertiary
+                            ArcadeSubMode.HOVER_DEFUSE -> errorColor
+                            ArcadeSubMode.TILT_SLALOM -> secondary
                         }
                         val chipIcon = when (mode) {
                             ArcadeSubMode.TARGET_BLITZ -> Icons.Filled.GpsFixed
                             ArcadeSubMode.FORCE_RIBBON -> Icons.Filled.AutoAwesome
                             ArcadeSubMode.DARE_ROULETTE -> Icons.Filled.Casino
+                            ArcadeSubMode.HOVER_DEFUSE -> Icons.Filled.Layers
+                            ArcadeSubMode.TILT_SLALOM -> Icons.Filled.Explore
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (active) chipColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background,
+                            color = if (active) chipColor.copy(alpha = 0.24f) else MaterialTheme.colorScheme.background,
                             border = BorderStroke(
-                                width = if (active) 1.4.dp else 1.dp,
-                                color = if (active) chipColor else outline.copy(alpha = 0.5f)
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) chipColor else chipColor.copy(alpha = 0.55f)
                             ),
                             modifier = Modifier
                                 .height(30.dp)
@@ -209,13 +227,13 @@ fun PenArcadeScreen(
                                 Icon(
                                     imageVector = chipIcon,
                                     contentDescription = null,
-                                    tint = if (active) chipColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (active) chipColor else chipColor.copy(alpha = 0.85f),
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = mode.label,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
                                     ),
                                     color = if (active) chipColor else MaterialTheme.colorScheme.onSurface
                                 )
@@ -268,6 +286,34 @@ fun PenArcadeScreen(
                         }
                     }
                 }
+                if (arcadeState.subMode == ArcadeSubMode.HOVER_DEFUSE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Hover-Only Wire Defusal Charge",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = errorColor
+                            )
+                            Text(
+                                text = "${arcadeState.hoverDefusePct}%",
+                                style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                color = secondary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { (arcadeState.hoverDefusePct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -277,11 +323,25 @@ fun PenArcadeScreen(
                 CockpitCellData("SCORE", "${arcadeState.score}", secondary),
                 CockpitCellData("COMBO", "${arcadeState.combo}x", primary),
                 CockpitCellData(
-                    label = if (arcadeState.subMode == ArcadeSubMode.DARE_ROULETTE) "DARES" else "POPS",
-                    value = if (arcadeState.subMode == ArcadeSubMode.DARE_ROULETTE) "${arcadeState.daresCleared}" else "${arcadeState.targetsPopped}",
+                    label = when (arcadeState.subMode) {
+                        ArcadeSubMode.DARE_ROULETTE -> "DARES"
+                        ArcadeSubMode.HOVER_DEFUSE -> "CORES"
+                        ArcadeSubMode.TILT_SLALOM -> "GATES"
+                        else -> "POPS"
+                    },
+                    value = when (arcadeState.subMode) {
+                        ArcadeSubMode.DARE_ROULETTE -> "${arcadeState.daresCleared}"
+                        ArcadeSubMode.HOVER_DEFUSE -> "${arcadeState.coresDefused}"
+                        ArcadeSubMode.TILT_SLALOM -> "${arcadeState.slalomGatesPassed}"
+                        else -> "${arcadeState.targetsPopped}"
+                    },
                     color = tertiary
                 ),
-                CockpitCellData("FORCE", "${currentSample.pressureLevel4096}", VioletTilt)
+                CockpitCellData(
+                    label = if (arcadeState.lastReactionMs > 0L) "REACT" else "FORCE",
+                    value = if (arcadeState.lastReactionMs > 0L) "${arcadeState.lastReactionMs}ms" else "${currentSample.pressureLevel4096}",
+                    color = VioletTilt
+                )
             ),
             accentColor = modeAccent,
             shape = RoundedCornerShape(8.dp)
@@ -366,25 +426,94 @@ fun PenArcadeScreen(
                         )
                     }
 
-                    // Active Target in Target Blitz
-                    if (arcadeState.subMode == ArcadeSubMode.TARGET_BLITZ) {
-                        val tx = arcadeState.targetNormX * w
-                        val ty = arcadeState.targetNormY * h
-                        val baseR = 20.dp.toPx()
-                        drawCircle(
-                            color = primary.copy(alpha = 0.22f),
-                            radius = baseR * pulseScale,
-                            center = Offset(tx, ty)
-                        )
-                        drawCircle(
-                            color = primary,
-                            radius = baseR,
-                            center = Offset(tx, ty),
-                            style = Stroke(width = 2.5.dp.toPx())
-                        )
-                        drawCircle(secondary, radius = 6.dp.toPx(), center = Offset(tx, ty))
-                        drawLine(primary, Offset(tx - baseR - 6f, ty), Offset(tx + baseR + 6f, ty), 2f)
-                        drawLine(primary, Offset(tx, ty - baseR - 6f), Offset(tx, ty + baseR + 6f), 2f)
+                    // Active Target in Target Blitz, Hover Defuse, and Tilt Slalom
+                    when (arcadeState.subMode) {
+                        ArcadeSubMode.TARGET_BLITZ -> {
+                            val tx = arcadeState.targetNormX * w
+                            val ty = arcadeState.targetNormY * h
+                            val baseR = 20.dp.toPx()
+                            drawCircle(
+                                color = primary.copy(alpha = 0.22f),
+                                radius = baseR * pulseScale,
+                                center = Offset(tx, ty)
+                            )
+                            drawCircle(
+                                color = primary,
+                                radius = baseR,
+                                center = Offset(tx, ty),
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                            drawCircle(secondary, radius = 6.dp.toPx(), center = Offset(tx, ty))
+                            drawLine(primary, Offset(tx - baseR - 6f, ty), Offset(tx + baseR + 6f, ty), 2f)
+                            drawLine(primary, Offset(tx, ty - baseR - 6f), Offset(tx, ty + baseR + 6f), 2f)
+                        }
+
+                        ArcadeSubMode.HOVER_DEFUSE -> {
+                            val tx = arcadeState.targetNormX * w
+                            val ty = arcadeState.targetNormY * h
+                            val coreR = 26.dp.toPx()
+                            drawCircle(
+                                color = errorColor.copy(alpha = 0.24f),
+                                radius = coreR * pulseScale,
+                                center = Offset(tx, ty)
+                            )
+                            drawCircle(
+                                color = errorColor.copy(alpha = 0.45f),
+                                radius = coreR * 1.45f,
+                                center = Offset(tx, ty),
+                                style = Stroke(
+                                    width = 1.5.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                                )
+                            )
+                            drawCircle(
+                                color = errorColor,
+                                radius = coreR,
+                                center = Offset(tx, ty),
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                            if (arcadeState.hoverDefusePct > 0) {
+                                drawArc(
+                                    color = secondary,
+                                    startAngle = -90f,
+                                    sweepAngle = (arcadeState.hoverDefusePct / 100f) * 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(tx - coreR - 5f, ty - coreR - 5f),
+                                    size = Size((coreR + 5f) * 2f, (coreR + 5f) * 2f),
+                                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                            drawCircle(tertiary, radius = 6.dp.toPx(), center = Offset(tx, ty))
+                        }
+
+                        ArcadeSubMode.TILT_SLALOM -> {
+                            val gx = arcadeState.targetNormX * w
+                            val gy = arcadeState.targetNormY * h
+                            val gateHalf = 26.dp.toPx()
+                            drawLine(
+                                color = secondary.copy(alpha = 0.28f),
+                                start = Offset(0f, gy),
+                                end = Offset(w, gy),
+                                strokeWidth = 1.2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                            )
+                            drawCircle(
+                                color = secondary.copy(alpha = 0.18f),
+                                radius = gateHalf * pulseScale,
+                                center = Offset(gx, gy)
+                            )
+                            drawLine(
+                                color = secondary,
+                                start = Offset(gx, gy - gateHalf),
+                                end = Offset(gx, gy + gateHalf),
+                                strokeWidth = 3.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f))
+                            )
+                            drawCircle(secondary, radius = 7.dp.toPx(), center = Offset(gx, gy - gateHalf))
+                            drawCircle(primary, radius = 7.dp.toPx(), center = Offset(gx, gy + gateHalf))
+                        }
+
+                        else -> Unit
                     }
 
                     // Live S Pen cursor
@@ -405,6 +534,8 @@ fun PenArcadeScreen(
                         ArcadeSubMode.TARGET_BLITZ -> "${arcadeState.targetRule} • Popped: ${arcadeState.targetsPopped}"
                         ArcadeSubMode.FORCE_RIBBON -> String.format(Locale.US, "PARTICLE SYNTH • Sparks: %d", arcadeState.totalParticlesEmitted)
                         ArcadeSubMode.DARE_ROULETTE -> "${arcadeState.activeDare.title} • ${arcadeState.dareProgressPct}%"
+                        ArcadeSubMode.HOVER_DEFUSE -> "HOVER CORE WITHOUT TOUCHING • Defused: ${arcadeState.coresDefused}"
+                        ArcadeSubMode.TILT_SLALOM -> "SWIPE GATE WITH TILT ≥${arcadeState.gateTargetTiltDeg.toInt()}° • Gates: ${arcadeState.slalomGatesPassed}"
                     },
                     style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     color = modeAccent,

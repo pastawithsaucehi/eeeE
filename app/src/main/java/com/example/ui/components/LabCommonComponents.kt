@@ -123,7 +123,8 @@ fun MetricReadoutCard(
 fun StatusBadge(
     text: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         modifier = modifier,
@@ -133,11 +134,20 @@ fun StatusBadge(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (compact) 10.sp else 11.sp,
+                lineHeight = if (compact) 12.sp else 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
             color = color,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 2.5.dp else 4.dp
+            )
         )
     }
 }
@@ -178,10 +188,12 @@ fun Pressure4096Oscilloscope(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
                         text = "0–4096 Pressure Oscilloscope",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (onMotionEvent != null) {
@@ -190,17 +202,21 @@ fun Pressure4096Oscilloscope(
                             "Continuous MotionEvent pressure graph"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatusBadge(
                         text = "$currentLevel4096 / 4096",
-                        color = traceColor
+                        color = traceColor,
+                        compact = true
                     )
                     StatusBadge(
                         text = "Peak $peakLevel4096",
-                        color = glowColor
+                        color = glowColor,
+                        compact = true
                     )
                 }
             }
@@ -554,11 +570,15 @@ fun PressureHistogramChart(
             ) {
                 Text(
                     text = "4,096-Level Pressure Distribution",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 StatusBadge(
                     text = "$uniqueLevels / 4096 steps",
-                    color = peakBarColor
+                    color = peakBarColor,
+                    compact = true
                 )
             }
 
@@ -819,10 +839,17 @@ fun GyroMultiAxisOscilloscope(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Gyroscope & Air Actions IMU", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Gyroscope & Air Actions IMU",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
                 StatusBadge(
                     text = if (imu.sensorsAvailable) "IMU LIVE" else "IMU IDLE",
-                    color = if (imu.sensorsAvailable) yColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (imu.sensorsAvailable) yColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    compact = true
                 )
             }
 
@@ -936,8 +963,14 @@ fun RawMotionPacketCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Raw MotionEvent Packet", style = MaterialTheme.typography.titleSmall)
-                StatusBadge(text = packet.actionLabel, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Raw MotionEvent Packet",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                StatusBadge(text = packet.actionLabel, color = MaterialTheme.colorScheme.primary, compact = true)
             }
 
             PacketLine("Device ID / Source", "${packet.deviceId}  (${packet.sourceHex})")
@@ -975,8 +1008,14 @@ fun AxisCapabilitiesCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Digitizer MotionRange Axes", style = MaterialTheme.typography.titleSmall)
-                StatusBadge(text = "${axes.size} axes", color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    text = "Digitizer MotionRange Axes",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                StatusBadge(text = "${axes.size} axes", color = MaterialTheme.colorScheme.secondary, compact = true)
             }
 
             if (axes.isEmpty()) {
@@ -1038,7 +1077,8 @@ fun ComplexEngineerFooterStrip(
     emfSnapshot: EmfTelemetrySnapshot,
     imuSnapshot: ImuMotionSnapshot,
     rawPacket: RawMotionPacket,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1046,63 +1086,97 @@ fun ComplexEngineerFooterStrip(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
+        if (compact) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = String.format(Locale.US, "EMF %.1f µT (Δ%.1f)", emfSnapshot.magnitudeUt, emfSnapshot.deltaUt),
+                    text = String.format(Locale.US, "EMF %.1fµT • %s", emfSnapshot.magnitudeUt, if (emfSnapshot.emrCoilLocked) "EMR LOCK" else "SCAN"),
                     style = MonoMetricStyle.copy(
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 Text(
-                    text = if (emfSnapshot.emrCoilLocked) "EMR LOCK" else "EMR SCAN",
+                    text = String.format(Locale.US, "G %.1f • dt %.1fms", imuSnapshot.gyroZ, rawPacket.dtMs),
                     style = MonoMetricStyle.copy(
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    color = if (emfSnapshot.emrCoilLocked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Text(
-                    text = String.format(Locale.US, "Gyro %.2f/%.2f/%.2f", imuSnapshot.gyroX, imuSnapshot.gyroY, imuSnapshot.gyroZ),
-                    style = MonoMetricStyle.copy(
-                        fontSize = 8.5.sp,
-                        lineHeight = 10.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Text(
-                    text = String.format(Locale.US, "dt %.1f±%.2fms • %s", rawPacket.dtMs, rawPacket.dtJitterStdDevMs, rawPacket.sourceHex),
-                    style = MonoMetricStyle.copy(
-                        fontSize = 8.5.sp,
-                        lineHeight = 10.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "EMF %.1f µT (Δ%.1f)", emfSnapshot.magnitudeUt, emfSnapshot.deltaUt),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = if (emfSnapshot.emrCoilLocked) "EMR LOCK" else "EMR SCAN",
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = if (emfSnapshot.emrCoilLocked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "Gyro %.2f/%.2f/%.2f", imuSnapshot.gyroX, imuSnapshot.gyroY, imuSnapshot.gyroZ),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 8.5.sp,
+                            lineHeight = 10.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = String.format(Locale.US, "dt %.1f±%.2fms • %s", rawPacket.dtMs, rawPacket.dtJitterStdDevMs, rawPacket.sourceHex),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 8.5.sp,
+                            lineHeight = 10.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

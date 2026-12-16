@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,10 +47,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.EmfTelemetrySnapshot
 import com.example.data.model.HaymanTelemetryState
+import com.example.data.model.HoverLabMetricsState
 import com.example.data.model.ImuMotionSnapshot
 import com.example.data.model.LatencyMetrics
 import com.example.data.model.RawMotionPacket
@@ -98,6 +101,9 @@ fun HoverLatencyScreen(
     onToggleRecording: () -> Unit,
     onOpenTouchToVisual: () -> Unit = {},
     onOpenHoverTiltLab: () -> Unit = {},
+    hoverLabMetrics: HoverLabMetricsState = HoverLabMetricsState(),
+    onRecordHoverDrillHit: (Double) -> Unit = {},
+    onResetHoverMetrics: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var padWidth by remember { mutableFloatStateOf(0f) }
@@ -142,10 +148,12 @@ fun HoverLatencyScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
                     text = "Hover & Touch Delay Lab",
-                    style = if (isAdvancedMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                    style = if (isAdvancedMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (!compactHud && !isAdvancedMode) {
                     Text(
@@ -158,14 +166,15 @@ fun HoverLatencyScreen(
             if (haymanModeEnabled) {
                 StatusBadge(
                     text = if (haymanState.legacyAndroid8To11Mode) "HAYMAN 8–11" else "HAYMAN",
-                    color = errorColor
+                    color = errorColor,
+                    compact = isAdvancedMode
                 )
             } else if (superComplexModeEnabled) {
-                StatusBadge(text = "SUPER COCKPIT", color = tertiaryColor)
+                StatusBadge(text = "SUPER COCKPIT", color = tertiaryColor, compact = isAdvancedMode)
             } else if (calibrationModeEnabled) {
-                StatusBadge(text = "CAL PRO", color = com.example.ui.theme.VioletTilt)
+                StatusBadge(text = "CAL PRO", color = com.example.ui.theme.VioletTilt, compact = isAdvancedMode)
             } else if (complexTestingEnabled) {
-                StatusBadge(text = "COMPLEX BENCH", color = secondaryColor)
+                StatusBadge(text = "COMPLEX BENCH", color = secondaryColor, compact = isAdvancedMode)
             }
         }
 
@@ -175,6 +184,7 @@ fun HoverLatencyScreen(
         ) {
             OutlinedButton(
                 onClick = onOpenTouchToVisual,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 shape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(12.dp),
                 border = BorderStroke(1.2.dp, primaryColor.copy(alpha = 0.65f)),
                 modifier = Modifier
@@ -183,10 +193,11 @@ fun HoverLatencyScreen(
             ) {
                 Icon(Icons.Filled.Speed, contentDescription = "Open touch-to-visual latency test", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Touch->Visual ms", maxLines = 1)
+                Text("Touch->Visual ms", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = onOpenHoverTiltLab,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 shape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(12.dp),
                 border = BorderStroke(1.2.dp, secondaryColor.copy(alpha = 0.65f)),
                 modifier = Modifier
@@ -195,7 +206,7 @@ fun HoverLatencyScreen(
             ) {
                 Icon(Icons.Filled.Layers, contentDescription = "Open hover height and tilt test", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Hover Z & Tilt", maxLines = 1)
+                Text("Hover Z & Tilt", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -215,6 +226,49 @@ fun HoverLatencyScreen(
                 rawPacket = rawMotionPacket,
                 modifier = Modifier.testTag("hover_complex_banner")
             )
+        }
+
+        // Live Z-Depth Altitude & 3-Step Drill Bar directly above Radar Pad
+        Surface(
+            shape = panelShape,
+            color = primaryColor.copy(alpha = 0.08f),
+            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("hover_z_quick_strip")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "Z %.2f (Max %.2f) • Stab %.0f%%",
+                        hoverLabMetrics.currentHoverDist,
+                        hoverLabMetrics.maxHoverDist,
+                        hoverLabMetrics.hoverStabilityPct
+                    ),
+                    style = MonoMetricStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+                    color = primaryColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0 to "LOW", 1 to "MID", 2 to "HI").forEach { (band, lbl) ->
+                        val hit = hoverLabMetrics.hoverBandsHit.contains(band)
+                        StatusBadge(
+                            text = lbl,
+                            color = if (hit) secondaryColor else outlineColor,
+                            compact = true
+                        )
+                    }
+                }
+            }
         }
 
         val radarPad: @Composable (Modifier) -> Unit = { padModifier ->
@@ -257,18 +311,18 @@ fun HoverLatencyScreen(
                         drawLine(outlineColor.copy(alpha = 0.25f), Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
                         drawLine(outlineColor.copy(alpha = 0.25f), Offset(w / 2f, 0f), Offset(w / 2f, h), 1f)
 
-                        if (isAdvancedMode) {
-                            listOf(42.dp.toPx(), 72.dp.toPx(), 106.dp.toPx()).forEach { r ->
-                                drawCircle(
-                                    color = panelAccent.copy(alpha = 0.22f),
-                                    radius = r,
-                                    center = Offset(tx, ty),
-                                    style = Stroke(
-                                        width = 1.dp.toPx(),
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                                    )
+                        listOf(36.dp.toPx(), 64.dp.toPx(), 96.dp.toPx()).forEachIndexed { idx, r ->
+                            drawCircle(
+                                color = (if (isAdvancedMode) panelAccent else primaryColor).copy(alpha = 0.20f - idx * 0.04f),
+                                radius = r,
+                                center = Offset(tx, ty),
+                                style = Stroke(
+                                    width = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
                                 )
-                            }
+                            )
+                        }
+                        if (isAdvancedMode) {
                             val bLen = 14.dp.toPx()
                             drawLine(panelAccent, Offset(4f, 4f), Offset(4f + bLen, 4f), 2.dp.toPx())
                             drawLine(panelAccent, Offset(4f, 4f), Offset(4f, 4f + bLen), 2.dp.toPx())
@@ -303,12 +357,33 @@ fun HoverLatencyScreen(
                                 strokeWidth = 1.5.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
                             )
+                            if (currentSample.isHovering) {
+                                val zHaloR = (18f + currentSample.hoverDistance.coerceIn(0f, 1.2f) * 26f).dp.toPx()
+                                drawCircle(
+                                    color = primaryColor.copy(alpha = 0.24f),
+                                    radius = zHaloR,
+                                    center = Offset(px, py)
+                                )
+                            }
                             drawCircle(
                                 color = primaryColor,
                                 radius = 14.dp.toPx(),
                                 center = Offset(px, py),
                                 style = Stroke(width = 2.dp.toPx())
                             )
+                            if (currentSample.tiltDeg > 2f) {
+                                val azRad = Math.toRadians((currentSample.orientationDeg - 90f).toDouble())
+                                val shadowLen = (12f + (currentSample.tiltDeg / 60f) * 22f).dp.toPx()
+                                drawLine(
+                                    color = com.example.ui.theme.VioletTilt,
+                                    start = Offset(px, py),
+                                    end = Offset(
+                                        px + kotlin.math.cos(azRad).toFloat() * shadowLen,
+                                        py + kotlin.math.sin(azRad).toFloat() * shadowLen
+                                    ),
+                                    strokeWidth = 2.dp.toPx()
+                                )
+                            }
                         }
 
                         if (haymanModeEnabled && haymanState.activePointers.isNotEmpty()) {
@@ -332,9 +407,14 @@ fun HoverLatencyScreen(
                     ) {
                         StatusBadge(
                             text = if (currentSample.isHovering) "HOVER" else if (currentSample.isContact) "CONTACT" else "READY",
-                            color = if (currentSample.isHovering) primaryColor else if (currentSample.isContact) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (currentSample.isHovering) primaryColor else if (currentSample.isContact) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            compact = true
                         )
-                        StatusBadge(text = "Hits:$targetHits", color = tertiaryColor)
+                        StatusBadge(
+                            text = "Hits:$targetHits • D${hoverLabMetrics.drillStep}/3",
+                            color = tertiaryColor,
+                            compact = true
+                        )
                     }
 
                     lastTapAccuracyPx?.let { errPx ->
@@ -371,6 +451,9 @@ fun HoverLatencyScreen(
                                 lastTapAccuracyPx = dist
                                 if (dist <= padWidth * 0.28f) {
                                     targetHits += 1
+                                    val drillMs = latencyMetrics.lastHoverToTouchMs.takeIf { it > 0.0 }
+                                        ?: latencyMetrics.lastInputLatencyMs
+                                    onRecordHoverDrillHit(drillMs)
                                     targetRelX = 0.18f + Random.nextFloat() * 0.64f
                                     targetRelY = 0.22f + Random.nextFloat() * 0.56f
                                 }
@@ -454,7 +537,9 @@ fun HoverLatencyScreen(
                     targetHits = 0
                     lastTapAccuracyPx = null
                     onResetMetrics()
+                    onResetHoverMetrics()
                 },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 shape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -462,10 +547,11 @@ fun HoverLatencyScreen(
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Reset latency metrics", modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Reset Stats")
+                Text("Reset Stats", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Button(
                 onClick = onToggleRecording,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 shape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -480,7 +566,85 @@ fun HoverLatencyScreen(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(if (isRecording) "Stop ($recordedSampleCount)" else "Record Test")
+                Text(if (isRecording) "Stop ($recordedSampleCount)" else "Record Test", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
+        // Hover Z-Depth Dome & 3-Zone Stability Analyzer Card right below control buttons
+        Surface(
+            shape = panelShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.2.dp, primaryColor.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("hover_z_dome_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Hover Z-Dome & Stability",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
+                    StatusBadge(
+                        text = "${hoverLabMetrics.hoverBandsHit.size}/3 Z-BANDS",
+                        color = if (hoverLabMetrics.hoverBandsHit.size >= 3) secondaryColor else primaryColor,
+                        compact = true
+                    )
+                }
+
+                ModeTelemetryMatrixRow(
+                    cells = listOf(
+                        CockpitCellData("HOVER Z", String.format(Locale.US, "%.2f", hoverLabMetrics.currentHoverDist), primaryColor),
+                        CockpitCellData("PEAK Z", String.format(Locale.US, "%.2f", hoverLabMetrics.maxHoverDist), secondaryColor),
+                        CockpitCellData("STABILITY", String.format(Locale.US, "%.0f%%", hoverLabMetrics.hoverStabilityPct), tertiaryColor),
+                        CockpitCellData("DRILL 3×", "${hoverLabMetrics.drillCompletedRuns} runs", com.example.ui.theme.VioletTilt)
+                    ),
+                    accentColor = primaryColor,
+                    shape = panelShape
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0 to "LOW <0.33", 1 to "MID 0.33–.66", 2 to "HIGH >0.66").forEach { (band, label) ->
+                        val active = hoverLabMetrics.hoverBandsHit.contains(band)
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (active) secondaryColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) secondaryColor else outlineColor.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal),
+                                    color = if (active) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -584,11 +748,15 @@ fun HoverLatencyScreen(
                         Text(
                             text = "COMPLEX PACKET & EMR TIMING",
                             style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-                            color = panelAccent
+                            color = panelAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
                         StatusBadge(
                             text = if (haymanModeEnabled) "HAYMAN P:${haymanState.activePointers.size}" else "COMPLEX",
-                            color = panelAccent
+                            color = panelAccent,
+                            compact = true
                         )
                     }
                     StatKeyValueRow("Packet Δt / Jitter σ", String.format(Locale.US, "%.2f ms  •  σ=%.2f ms", rawMotionPacket.dtMs, rawMotionPacket.dtJitterStdDevMs))
@@ -619,10 +787,17 @@ fun HoverLatencyScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Latency Distribution & Hover Precision", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Latency Distribution & Hover Precision",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
                     StatusBadge(
                         text = String.format(Locale.US, "%.0fHz Display", latencyMetrics.displayRefreshHz),
-                        color = secondaryColor
+                        color = secondaryColor,
+                        compact = true
                     )
                 }
 
@@ -660,13 +835,15 @@ private fun CompactTelemetryTile(
                 text = label,
                 style = MonoMetricStyle.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
                 style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
                 color = accent,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

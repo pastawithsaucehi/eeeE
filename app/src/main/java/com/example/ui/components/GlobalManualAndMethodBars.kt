@@ -68,9 +68,9 @@ fun GlobalTopManualBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(22.dp)
+                    .defaultMinSize(minHeight = 20.dp)
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 2.5.dp)
                     .testTag("global_top_manual_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -196,10 +196,10 @@ fun GlobalBottomMethodNoticeBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (expanded) Modifier else Modifier.height(22.dp))
+                    .defaultMinSize(minHeight = 20.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -212,16 +212,23 @@ fun GlobalBottomMethodNoticeBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(max = if (expanded) 130.dp else 20.dp)
-                        .verticalScroll(rememberScrollState())
+                        .then(
+                            if (expanded) {
+                                Modifier
+                                    .heightIn(max = 130.dp)
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     Text(
                         text = noticeText,
-                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        maxLines = if (expanded) Int.MAX_VALUE else 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 8.sp,
-                            lineHeight = 9.5.sp,
+                            fontSize = 9.sp,
+                            lineHeight = 11.5.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant

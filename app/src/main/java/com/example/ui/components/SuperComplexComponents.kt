@@ -82,12 +82,16 @@ fun SuperComplexCommandBanner(
             ) {
                 Text(
                     text = "SUPER COMPLEX HYPER-TELEMETRY",
-                    style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
-                    color = accent
+                    style = MonoMetricStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 StatusBadge(
                     text = "${state.sensorMatrix.size} SENSORS • ${state.totalPacketsAnalyzed} PKT",
-                    color = secondary
+                    color = secondary,
+                    compact = true
                 )
             }
 
@@ -190,7 +194,8 @@ fun SuperComplexCanvasTelemetryStrip(
     state: SuperComplexTelemetryState,
     emfSnapshot: EmfTelemetrySnapshot,
     rawPacket: RawMotionPacket,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val accent = MaterialTheme.colorScheme.tertiary
     Surface(
@@ -199,66 +204,106 @@ fun SuperComplexCanvasTelemetryStrip(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, accent.copy(alpha = 0.75f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(accent.copy(alpha = 0.08f))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
+        if (compact) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accent.copy(alpha = 0.08f))
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = String.format(
                         Locale.US,
-                        "SUPER • v %.2f px/ms • dP/dt %+.0f",
+                        "SUPER • v%.2f • dP%+.0f",
                         state.currentVelocityPxMs,
                         state.currentDpDtPerMs
                     ),
                     style = MonoMetricStyle.copy(
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    color = accent
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 Text(
-                    text = if (state.emfAnomalyDetected) "EMF SPIKE!" else String.format(Locale.US, "σ %.2f µT", state.emfNoiseRmsUt),
+                    text = String.format(Locale.US, "%.1fµT • %.1fms", emfSnapshot.magnitudeUt, rawPacket.dtMs),
                     style = MonoMetricStyle.copy(
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    color = if (state.emfAnomalyDetected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                    color = if (state.emfAnomalyDetected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    maxLines = 1
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accent.copy(alpha = 0.08f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Text(
-                    text = String.format(Locale.US, "Batch %.2fx • Miss %.1f%%", state.batchCompressionRatio, state.vsyncMissRatePct),
-                    style = MonoMetricStyle.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = String.format(Locale.US, "EMF %.1f µT • dt %.1fms", emfSnapshot.magnitudeUt, rawPacket.dtMs),
-                    style = MonoMetricStyle.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "SUPER • v %.2f px/ms • dP/dt %+.0f",
+                            state.currentVelocityPxMs,
+                            state.currentDpDtPerMs
+                        ),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = accent
+                    )
+                    Text(
+                        text = if (state.emfAnomalyDetected) "EMF SPIKE!" else String.format(Locale.US, "σ %.2f µT", state.emfNoiseRmsUt),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = if (state.emfAnomalyDetected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "Batch %.2fx • Miss %.1f%%", state.batchCompressionRatio, state.vsyncMissRatePct),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = String.format(Locale.US, "EMF %.1f µT • dt %.1fms", emfSnapshot.magnitudeUt, rawPacket.dtMs),
+                        style = MonoMetricStyle.copy(
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -297,7 +342,10 @@ fun HaymanDualInputCard(
                         "Hayman Dual-Input & Overclock Lab"
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = haymanAccent
+                    color = haymanAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 StatusBadge(
                     text = when {
@@ -306,7 +354,8 @@ fun HaymanDualInputCard(
                         haymanState.highRateImuActive -> "FASTEST IMU"
                         else -> "HAYMAN ON"
                     },
-                    color = haymanAccent
+                    color = haymanAccent,
+                    compact = true
                 )
             }
 
@@ -375,10 +424,17 @@ fun StylusDynamicsOscilloscopeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Nib Velocity & dP/dt Dynamics", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Nib Velocity & dP/dt Dynamics",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
                 StatusBadge(
                     text = if (state.emfAnomalyDetected) "EMF SPIKE >8µT" else "RMS σ=${String.format(Locale.US, "%.2fµT", state.emfNoiseRmsUt)}",
-                    color = if (state.emfAnomalyDetected) warnColor else VioletTilt
+                    color = if (state.emfAnomalyDetected) warnColor else VioletTilt,
+                    compact = true
                 )
             }
 
@@ -493,10 +549,17 @@ fun SamplingDtHistogramCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Sampling Δt & Contact Transitions", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Sampling Δt & Contact Transitions",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
                 StatusBadge(
                     text = String.format(Locale.US, "Miss %.1f%%", state.vsyncMissRatePct),
-                    color = if (state.vsyncMissRatePct > 10f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                    color = if (state.vsyncMissRatePct > 10f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    compact = true
                 )
             }
 
@@ -569,8 +632,14 @@ fun BatchedSubFrameBurstCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Sub-Frame Batched Burst Inspector", style = MaterialTheme.typography.titleSmall)
-                StatusBadge(text = "${points.size} pts", color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    text = "Sub-Frame Batched Burst Inspector",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                StatusBadge(text = "${points.size} pts", color = MaterialTheme.colorScheme.secondary, compact = true)
             }
 
             if (points.isEmpty()) {
@@ -622,8 +691,14 @@ fun HardwareSensorMatrixCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Full Hardware Sensor Matrix", style = MaterialTheme.typography.titleSmall)
-                StatusBadge(text = "${sensors.size} sensors", color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Full Hardware Sensor Matrix",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                StatusBadge(text = "${sensors.size} sensors", color = MaterialTheme.colorScheme.primary, compact = true)
             }
 
             if (sensors.isEmpty()) {

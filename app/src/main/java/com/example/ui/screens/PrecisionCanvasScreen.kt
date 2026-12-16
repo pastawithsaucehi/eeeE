@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,14 +13,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.PanTool
@@ -49,11 +54,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CalibrationTelemetryState
+import com.example.data.model.CanvasBrushFx
+import com.example.data.model.CanvasCaliperStats
 import com.example.data.model.CanvasHeatmapMode
 import com.example.data.model.CanvasHeatmapState
 import com.example.data.model.CanvasSubMode
@@ -64,6 +72,7 @@ import com.example.data.model.JitterTestStats
 import com.example.data.model.LatencyMetrics
 import com.example.data.model.PressureAnalysisStats
 import com.example.data.model.PressureCurvePoint
+import com.example.data.model.QuantumFftLabState
 import com.example.data.model.RawMotionPacket
 import com.example.data.model.StrokeSegment
 import com.example.data.model.StylusTelemetrySample
@@ -129,6 +138,12 @@ fun PrecisionCanvasScreen(
     onToggleRecording: () -> Unit,
     onQuickSave: () -> Unit,
     basicModeEnabled: Boolean = false,
+    spectralOverdriveEnabled: Boolean = false,
+    quantumFftState: QuantumFftLabState = QuantumFftLabState(),
+    canvasBrushFx: CanvasBrushFx = CanvasBrushFx.STANDARD,
+    caliperStats: CanvasCaliperStats = CanvasCaliperStats(),
+    onSelectBrushFx: (CanvasBrushFx) -> Unit = {},
+    onCanvasSizeChanged: (Float, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
@@ -162,25 +177,46 @@ fun PrecisionCanvasScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val ultraCompactViewport = maxHeight < 400.dp
+        val narrowWidth = maxWidth < 410.dp
         val useDenseSpacing = denseMode || ultraCompactViewport
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    horizontal = if (compactHud) 8.dp else 10.dp,
-                    vertical = if (useDenseSpacing) 1.dp else 8.dp
+                    horizontal = if (compactHud || narrowWidth) 8.dp else 10.dp,
+                    vertical = when {
+                        ultraCompactViewport -> 1.dp
+                        useDenseSpacing -> 3.dp
+                        else -> 8.dp
+                    }
                 ),
-            verticalArrangement = Arrangement.spacedBy(if (useDenseSpacing) 1.dp else 8.dp)
+            verticalArrangement = Arrangement.spacedBy(
+                when {
+                    ultraCompactViewport -> 1.dp
+                    useDenseSpacing -> 4.dp
+                    else -> 8.dp
+                }
+            )
         ) {
             // Test Mode Switcher (Free Draw | Dead-Zone Grid | Jitter Ruler | 0-4096)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (narrowWidth) 4.dp else 5.dp)
             ) {
                 CanvasSubMode.entries.forEach { mode ->
                     val selected = canvasSubMode == mode
                     val chipShape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(8.dp)
+                    val chipLabel = if (narrowWidth) {
+                        when (mode) {
+                            CanvasSubMode.FREE_DRAW -> "Free Draw"
+                            CanvasSubMode.DEAD_ZONE_GRID -> "Dead-Zone"
+                            CanvasSubMode.JITTER_LINE -> "Jitter"
+                            CanvasSubMode.PRESSURE_4096 -> "0–4096"
+                        }
+                    } else {
+                        mode.label
+                    }
                     Surface(
                         shape = chipShape,
                         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
@@ -190,7 +226,7 @@ fun PrecisionCanvasScreen(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(if (ultraCompactViewport) 21.dp else 32.dp)
+                            .height(if (ultraCompactViewport) 20.dp else 30.dp)
                             .clip(chipShape)
                             .clickable { onSelectSubMode(mode) }
                             .testTag("canvas_submode_${mode.name.lowercase()}")
@@ -199,16 +235,18 @@ fun PrecisionCanvasScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 4.dp)
+                                .padding(horizontal = if (narrowWidth) 2.dp else 4.dp)
                         ) {
                             Text(
-                                text = mode.label,
+                                text = chipLabel,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = if (ultraCompactViewport) 9.5.sp else 10.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    fontSize = if (narrowWidth || ultraCompactViewport) 9.sp else 10.sp,
+                                    letterSpacing = (-0.2).sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
                                 color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                             )
@@ -224,6 +262,105 @@ fun PrecisionCanvasScreen(
                     ultraCompact = ultraCompactViewport,
                     onSelectMode = onSelectHeatmapMode
                 )
+
+                if (!ultraCompactViewport) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("canvas_brush_fx_bar"),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CanvasBrushFx.entries.forEach { fx ->
+                            val selected = canvasBrushFx == fx
+                            val chipAccent = when (fx) {
+                                CanvasBrushFx.STANDARD -> MaterialTheme.colorScheme.secondary
+                                CanvasBrushFx.VELOCITY_HEAT -> MaterialTheme.colorScheme.tertiary
+                                CanvasBrushFx.TILT_PRISM -> VioletTilt
+                                CanvasBrushFx.SYMMETRY_4X -> MaterialTheme.colorScheme.primary
+                            }
+                            val fxShape = RoundedCornerShape(6.dp)
+                            Surface(
+                                shape = fxShape,
+                                color = if (selected) chipAccent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = if (selected) 1.3.dp else 0.9.dp,
+                                    color = if (selected) chipAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .height(if (denseMode || narrowWidth) 22.dp else 26.dp)
+                                    .clip(fxShape)
+                                    .clickable { onSelectBrushFx(fx) }
+                                    .testTag("canvas_brush_fx_${fx.name.lowercase()}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Brush,
+                                        contentDescription = fx.label,
+                                        tint = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = fx.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = if (selected) chipAccent else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                        if (caliperStats.totalStrokeLengthPx > 0f) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .height(if (denseMode || narrowWidth) 22.dp else 26.dp)
+                                    .testTag("canvas_caliper_badge")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 7.dp)
+                                ) {
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "Chord %.0fpx %.0f° • Path %.0fpx",
+                                            caliperStats.chordLengthPx,
+                                            caliperStats.chordAngleDeg,
+                                            caliperStats.totalStrokeLengthPx
+                                        ),
+                                        style = MonoMetricStyle.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (spectralOverdriveEnabled && !basicModeEnabled && !ultraCompactViewport) {
+                SpectralOverdriveSparklineStrip(
+                    state = quantumFftState,
+                    compact = true
+                )
             }
 
         // Live HUD / Technical Cockpit Matrix
@@ -238,34 +375,57 @@ fun PrecisionCanvasScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = if (useDenseSpacing) 2.dp else 10.dp),
-                verticalArrangement = Arrangement.spacedBy(if (useDenseSpacing) 1.dp else 8.dp)
+                    .padding(
+                        horizontal = 8.dp,
+                        vertical = when {
+                            ultraCompactViewport -> 1.dp
+                            useDenseSpacing -> 4.dp
+                            else -> 10.dp
+                        }
+                    ),
+                verticalArrangement = Arrangement.spacedBy(
+                    when {
+                        ultraCompactViewport -> 1.dp
+                        useDenseSpacing -> 3.dp
+                        else -> 8.dp
+                    }
+                )
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val useCompactHudBadges = useDenseSpacing || narrowWidth
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusBadge(
-                            text = currentSample.toolKind.displayName,
+                            text = if (currentSample.toolKind == StylusToolKind.STYLUS && useCompactHudBadges) {
+                                "S Pen"
+                            } else {
+                                currentSample.toolKind.displayName
+                            },
                             color = when (currentSample.toolKind) {
                                 StylusToolKind.STYLUS -> MaterialTheme.colorScheme.primary
                                 StylusToolKind.ERASER -> MaterialTheme.colorScheme.error
                                 StylusToolKind.FINGER -> MaterialTheme.colorScheme.tertiary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            },
+                            compact = useCompactHudBadges
                         )
                         if (currentSample.isHovering) {
-                            StatusBadge(text = "HOVER", color = MaterialTheme.colorScheme.primary)
+                            StatusBadge(text = "HOVER", color = MaterialTheme.colorScheme.primary, compact = useCompactHudBadges)
                         } else if (currentSample.isContact) {
-                            StatusBadge(text = "CONTACT", color = MaterialTheme.colorScheme.secondary)
+                            StatusBadge(text = "CONTACT", color = MaterialTheme.colorScheme.secondary, compact = useCompactHudBadges)
                         }
                         if (currentSample.primaryButtonPressed) {
-                            StatusBadge(text = "BTN 1", color = MaterialTheme.colorScheme.tertiary)
+                            StatusBadge(text = "BTN 1", color = MaterialTheme.colorScheme.tertiary, compact = useCompactHudBadges)
                         }
                         if (haymanModeEnabled) {
                             StatusBadge(
@@ -275,18 +435,21 @@ fun PrecisionCanvasScreen(
                                     "HAYMAN P:${haymanState.activePointers.size}"
                                 },
                                 color = MaterialTheme.colorScheme.error,
+                                compact = useCompactHudBadges,
                                 modifier = Modifier.testTag("canvas_hayman_badge")
                             )
                         } else if (superComplexModeEnabled) {
                             StatusBadge(
                                 text = "SUPER",
                                 color = MaterialTheme.colorScheme.tertiary,
+                                compact = useCompactHudBadges,
                                 modifier = Modifier.testTag("canvas_super_badge")
                             )
                         } else if (complexTestingEnabled) {
                             StatusBadge(
                                 text = "COMPLEX",
                                 color = MaterialTheme.colorScheme.secondary,
+                                compact = useCompactHudBadges,
                                 modifier = Modifier.testTag("canvas_complex_badge")
                             )
                         }
@@ -294,6 +457,7 @@ fun PrecisionCanvasScreen(
                             StatusBadge(
                                 text = "CAL PRO",
                                 color = VioletTilt,
+                                compact = useCompactHudBadges,
                                 modifier = Modifier.testTag("canvas_calibration_badge")
                             )
                         }
@@ -306,8 +470,14 @@ fun PrecisionCanvasScreen(
                             latencyMetrics.lastInputLatencyMs,
                             latencyMetrics.currentSamplingHz
                         ),
-                        style = MonoMetricStyle.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.primary
+                        style = MonoMetricStyle.copy(
+                            fontSize = if (useCompactHudBadges) 11.sp else 12.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
                     )
                 }
 
@@ -322,7 +492,9 @@ fun PrecisionCanvasScreen(
                             Text(
                                 text = "Grid: ${verifiedGridCells.size}/24",
                                 style = MonoMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             LinearProgressIndicator(
                                 progress = { (verifiedGridCells.size / 24f).coerceIn(0f, 1f) },
@@ -331,12 +503,16 @@ fun PrecisionCanvasScreen(
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = MaterialTheme.colorScheme.secondary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
                             )
                             Text(
                                 text = "$pct%",
                                 style = MonoMetricStyle.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -349,13 +525,18 @@ fun PrecisionCanvasScreen(
                         ) {
                             Text(
                                 text = String.format(Locale.US, "RMS Jitter: %.2f px", jitterStats.rmsDeviationPx),
-                                style = MonoMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.tertiary
+                                style = MonoMetricStyle.copy(fontSize = if (narrowWidth) 11.5.sp else 13.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
                             Text(
                                 text = String.format(Locale.US, "Max: %.2f px (%d pts)", jitterStats.maxDeviationPx, jitterStats.samplePoints),
-                                style = MonoMetricStyle.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.primary
+                                style = MonoMetricStyle.copy(fontSize = if (narrowWidth) 11.sp else 12.sp),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -370,7 +551,9 @@ fun PrecisionCanvasScreen(
                                         .height(5.dp)
                                         .clip(RoundedCornerShape(2.dp)),
                                     color = MaterialTheme.colorScheme.secondary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
                                 )
                             }
                         } else {
@@ -383,6 +566,8 @@ fun PrecisionCanvasScreen(
                                     text = "${currentSample.pressureLevel4096}/4096",
                                     style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.width(86.dp)
                                 )
                                 LinearProgressIndicator(
@@ -392,12 +577,16 @@ fun PrecisionCanvasScreen(
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(999.dp)),
                                     color = MaterialTheme.colorScheme.secondary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
                                 )
                                 Text(
                                     text = String.format(Locale.US, "Tilt %.0f°", currentSample.tiltDeg),
                                     style = MonoMetricStyle.copy(fontSize = 12.sp),
-                                    color = VioletTilt
+                                    color = VioletTilt,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -413,7 +602,9 @@ fun PrecisionCanvasScreen(
                             Text(
                                 text = "${currentSample.pressureLevel4096}/4096",
                                 style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             LinearProgressIndicator(
                                 progress = { (currentSample.pressureLevel4096 / 4096f).coerceIn(0f, 1f) },
@@ -422,13 +613,16 @@ fun PrecisionCanvasScreen(
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = if (currentSample.pressureLevel4096 >= 2801) VioletTilt else MaterialTheme.colorScheme.secondary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
                             )
                             Text(
                                 text = "Peak:$peak4096 (${pressureStats.uniqueDiscreteLevels}st)",
                                 style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -465,6 +659,7 @@ fun PrecisionCanvasScreen(
                         cells = cells,
                         accentColor = panelAccent,
                         shape = RoundedCornerShape(3.dp),
+                        compact = ultraCompactViewport,
                         modifier = Modifier.testTag("canvas_mode_telemetry_matrix")
                     )
                 }
@@ -476,6 +671,9 @@ fun PrecisionCanvasScreen(
         Row(
             modifier = Modifier
                 .weight(1f)
+                .then(
+                    if (ultraCompactViewport) Modifier else Modifier.heightIn(min = 160.dp)
+                )
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -508,6 +706,7 @@ fun PrecisionCanvasScreen(
                         .onSizeChanged { sz ->
                             canvasW = sz.width.toFloat()
                             canvasH = sz.height.toFloat()
+                            onCanvasSizeChanged(sz.width.toFloat(), sz.height.toFloat())
                         }
                 ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -686,6 +885,24 @@ fun PrecisionCanvasScreen(
                         }
                     }
 
+                    // 4x Mirror Symmetry Kaleidoscope Axes
+                    if (!basicModeEnabled && canvasBrushFx == CanvasBrushFx.SYMMETRY_4X) {
+                        drawLine(
+                            color = hoverColor.copy(alpha = 0.42f),
+                            start = Offset(w / 2f, 0f),
+                            end = Offset(w / 2f, h),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+                        )
+                        drawLine(
+                            color = tiltRingColor.copy(alpha = 0.42f),
+                            start = Offset(0f, h / 2f),
+                            end = Offset(w, h / 2f),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+                        )
+                    }
+
                     // Spatial Heatmap Overlay (Pressure Uniformity / Velocity / Tilt / Latency / EMR)
                     drawCanvasSpatialHeatmap(
                         heatmapState = heatmapState,
@@ -694,10 +911,10 @@ fun PrecisionCanvasScreen(
                         gridTickColor = panelAccent
                     )
 
-                    // Pressure- & tilt-reactive ink strokes
+                    // Pressure-, tilt- & FX-reactive ink strokes
                     for (seg in strokeSegments) {
                         val baseWidth = (1.5f + seg.pressure.coerceIn(0f, 1.2f) * 16f).dp.toPx()
-                        val strokeColor = when {
+                        val strokeColor = seg.colorOverride ?: when {
                             seg.isEraser -> eraserStrokeColor
                             canvasSubMode == CanvasSubMode.PRESSURE_4096 -> when {
                                 seg.pressure >= 0.68f -> tiltRingColor
@@ -713,6 +930,22 @@ fun PrecisionCanvasScreen(
                             end = Offset(seg.endX, seg.endY),
                             strokeWidth = baseWidth,
                             cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Live Vernier Chord Caliper Line
+                    if (!basicModeEnabled && caliperStats.activeDrawing && caliperStats.chordLengthPx > 6f) {
+                        drawLine(
+                            color = hoverColor.copy(alpha = 0.65f),
+                            start = Offset(caliperStats.startX, caliperStats.startY),
+                            end = Offset(caliperStats.currentX, caliperStats.currentY),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f))
+                        )
+                        drawCircle(
+                            color = hoverColor,
+                            radius = 4.dp.toPx(),
+                            center = Offset(caliperStats.startX, caliperStats.startY)
                         )
                     }
 
@@ -766,6 +999,18 @@ fun PrecisionCanvasScreen(
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
                                 )
                             )
+                            val azRad = Math.toRadians((currentSample.orientationDeg - 90f).toDouble())
+                            val needleLen = (14f + (currentSample.tiltDeg / 60f).coerceIn(0f, 1f) * 28f).dp.toPx()
+                            val nx = cx + kotlin.math.cos(azRad).toFloat() * needleLen
+                            val ny = cy + kotlin.math.sin(azRad).toFloat() * needleLen
+                            drawLine(
+                                color = tiltRingColor,
+                                start = Offset(cx, cy),
+                                end = Offset(nx, ny),
+                                strokeWidth = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(color = tiltRingColor, radius = 3.5.dp.toPx(), center = Offset(nx, ny))
                         }
                     }
 
@@ -972,7 +1217,7 @@ fun PrecisionCanvasScreen(
                         if (stylusOnlyMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                     ),
                     modifier = Modifier
-                        .height(24.dp)
+                        .height(20.dp)
                         .clip(palmShape)
                         .clickable { onToggleStylusOnly() }
                         .testTag("stylus_only_chip")
@@ -985,11 +1230,15 @@ fun PrecisionCanvasScreen(
                         Icon(
                             imageVector = Icons.Filled.PanTool,
                             contentDescription = "Toggle palm rejection",
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = if (stylusOnlyMode) "Stylus Only ($rejectedFingerCount rej)" else "All Input",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            ),
                             maxLines = 1
                         )
                     }
@@ -1003,7 +1252,7 @@ fun PrecisionCanvasScreen(
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                     modifier = Modifier
-                        .height(24.dp)
+                        .height(20.dp)
                         .clip(compactBtnShape)
                         .clickable { onClearCanvas() }
                         .testTag("clear_canvas_button")
@@ -1015,7 +1264,7 @@ fun PrecisionCanvasScreen(
                         Icon(
                             imageVector = Icons.Filled.DeleteSweep,
                             contentDescription = "Clear canvas",
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -1025,7 +1274,7 @@ fun PrecisionCanvasScreen(
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                     modifier = Modifier
-                        .height(24.dp)
+                        .height(20.dp)
                         .clip(compactBtnShape)
                         .clickable { onQuickSave() }
                         .testTag("quick_save_button")
@@ -1037,7 +1286,7 @@ fun PrecisionCanvasScreen(
                         Icon(
                             imageVector = Icons.Filled.Save,
                             contentDescription = "Save snapshot",
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -1048,25 +1297,29 @@ fun PrecisionCanvasScreen(
                     shape = compactBtnShape,
                     color = recBg,
                     modifier = Modifier
-                        .height(24.dp)
+                        .height(20.dp)
                         .clip(compactBtnShape)
                         .clickable { onToggleRecording() }
                         .testTag("record_toggle_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
                             contentDescription = if (isRecording) "Stop recording" else "Record session",
                             tint = recFg,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = if (isRecording) "Stop ($recordedSampleCount)" else "Rec",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            ),
                             color = recFg
                         )
                     }
@@ -1075,11 +1328,20 @@ fun PrecisionCanvasScreen(
                 FilterChip(
                     selected = stylusOnlyMode,
                     onClick = onToggleStylusOnly,
-                    modifier = Modifier.testTag("stylus_only_chip"),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("stylus_only_chip"),
                     label = {
                         Text(
-                            text = if (stylusOnlyMode) "Stylus Only ($rejectedFingerCount rej)" else "All Input",
-                            maxLines = 1
+                            text = if (stylusOnlyMode) {
+                                if (narrowWidth) "Stylus ($rejectedFingerCount)" else "Stylus Only ($rejectedFingerCount rej)"
+                            } else {
+                                "All Input"
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall
                         )
                     },
                     leadingIcon = {
@@ -1095,7 +1357,10 @@ fun PrecisionCanvasScreen(
 
                 OutlinedButton(
                     onClick = onClearCanvas,
-                    modifier = Modifier.testTag("clear_canvas_button")
+                    contentPadding = PaddingValues(horizontal = if (narrowWidth) 10.dp else 14.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                        .testTag("clear_canvas_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DeleteSweep,
@@ -1106,7 +1371,10 @@ fun PrecisionCanvasScreen(
 
                 OutlinedButton(
                     onClick = onQuickSave,
-                    modifier = Modifier.testTag("quick_save_button")
+                    contentPadding = PaddingValues(horizontal = if (narrowWidth) 10.dp else 14.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                        .testTag("quick_save_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Save,
@@ -1117,7 +1385,10 @@ fun PrecisionCanvasScreen(
 
                 Button(
                     onClick = onToggleRecording,
-                    modifier = Modifier.testTag("record_toggle_button"),
+                    contentPadding = PaddingValues(horizontal = if (narrowWidth) 12.dp else 16.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                        .testTag("record_toggle_button"),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
@@ -1130,7 +1401,9 @@ fun PrecisionCanvasScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (isRecording) "Stop ($recordedSampleCount)" else "Rec",
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -1141,6 +1414,7 @@ fun PrecisionCanvasScreen(
                 state = superComplexState,
                 emfSnapshot = emfSnapshot,
                 rawPacket = rawMotionPacket,
+                compact = ultraCompactViewport,
                 modifier = Modifier.testTag("canvas_engineer_telemetry_strip")
             )
         } else if (engineerSplit || complexTestingEnabled || haymanModeEnabled) {
@@ -1148,6 +1422,7 @@ fun PrecisionCanvasScreen(
                 emfSnapshot = emfSnapshot,
                 imuSnapshot = imuSnapshot,
                 rawPacket = rawMotionPacket,
+                compact = ultraCompactViewport,
                 modifier = Modifier.testTag("canvas_engineer_telemetry_strip")
             )
         }

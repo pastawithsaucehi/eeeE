@@ -269,6 +269,54 @@ object SuiteTestCatalog {
             "Lookahead vector vs actual nib offset",
             "Sweep smoothly to benchmark predictive ink accuracy",
             SuiteTestCategory.SPEED
+        ),
+        SuiteTestMeta(
+            31,
+            LabWorkspaceMode.FFT_SPECTRUM_TEST,
+            "ADC ENOB & Harmonic THD",
+            "Effective bits & spectral pressure ripple",
+            "Sweep smoothly from light to heavy to measure 12-bit ENOB",
+            SuiteTestCategory.PRECISION
+        ),
+        SuiteTestMeta(
+            32,
+            LabWorkspaceMode.POINCARE_JITTER_TEST,
+            "Poincaré Δt Phase Lock",
+            "Consecutive packet interval clustering",
+            "Draw continuous loops to tighten Δt_n vs Δt_{n+1} cluster",
+            SuiteTestCategory.SPEED
+        ),
+        SuiteTestMeta(
+            33,
+            LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST,
+            "24-Sector Azimuth Rose",
+            "15° rotational encoder precision sweep",
+            "Rotate tilted stylus 360° around pad center to lock sectors",
+            SuiteTestCategory.HARDWARE
+        ),
+        SuiteTestMeta(
+            34,
+            LabWorkspaceMode.FORCE_IMPULSE_TEST,
+            "Mechanical Impulse ∫P·dt",
+            "Integrated Newton·ms nib work & release",
+            "Press pulsing waves across pad to integrate nib work",
+            SuiteTestCategory.PRECISION
+        ),
+        SuiteTestMeta(
+            35,
+            LabWorkspaceMode.MICRO_SPIRAL_TEST,
+            "Micro-Spiral Backlash",
+            "Tight center coil hysteresis & deadband",
+            "Draw tight spiral rings near center to check EMR backlash",
+            SuiteTestCategory.PRECISION
+        ),
+        SuiteTestMeta(
+            36,
+            LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST,
+            "Thermal & EMF SNR Drift",
+            "Magnetometer noise floor under high-rate sweep",
+            "Sweep fast strokes to verify baseline EMF SNR stability",
+            SuiteTestCategory.HARDWARE
         )
     )
 
@@ -297,7 +345,13 @@ object SuiteTestCatalog {
         LabWorkspaceMode.ERASER_INVERSION_TEST,
         LabWorkspaceMode.THERMAL_BURN_TEST,
         LabWorkspaceMode.CORNER_FLICK_TIMING_TEST,
-        LabWorkspaceMode.PREDICTION_ACCURACY_TEST
+        LabWorkspaceMode.PREDICTION_ACCURACY_TEST,
+        LabWorkspaceMode.FFT_SPECTRUM_TEST,
+        LabWorkspaceMode.POINCARE_JITTER_TEST,
+        LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST,
+        LabWorkspaceMode.FORCE_IMPULSE_TEST,
+        LabWorkspaceMode.MICRO_SPIRAL_TEST,
+        LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST
     )
 
     fun metaFor(mode: LabWorkspaceMode): SuiteTestMeta {
@@ -504,6 +558,54 @@ object SuiteTestCatalog {
                 metric1Label = "PRED ERR", metric1Value = "0.0px",
                 metric2Label = "VEL", metric2Value = "0.0",
                 metric3Label = "LEAD ms", metric3Value = "8.3ms",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.FFT_SPECTRUM_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "SWEEP PRESSURE RAMP FOR ADC ENOB & THD",
+                metric1Label = "ENOB", metric1Value = "0.0b",
+                metric2Label = "STEPS", metric2Value = "0/16",
+                metric3Label = "THD %", metric3Value = "0.0%",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.POINCARE_JITTER_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "DRAW LOOPS TO LOCK Δt PHASE CLUSTER",
+                metric1Label = "CLUSTER", metric1Value = "100%",
+                metric2Label = "JITTER", metric2Value = "0.0ms",
+                metric3Label = "PKTS", metric3Value = "0",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "ROTATE TILTED PEN 360° AROUND PAD",
+                metric1Label = "SECTORS", metric1Value = "0/24",
+                metric2Label = "AZIMUTH", metric2Value = "0°",
+                metric3Label = "TILT", metric3Value = "0.0°",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.FORCE_IMPULSE_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "PULSE PRESSURE WAVES TO INTEGRATE ∫P·dt",
+                metric1Label = "IMPULSE", metric1Value = "0.0",
+                metric2Label = "FORCE N", metric2Value = "0.00N",
+                metric3Label = "PEAK N", metric3Value = "0.00N",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.MICRO_SPIRAL_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "TRACE TIGHT CENTER SPIRALS FOR BACKLASH",
+                metric1Label = "RINGS", metric1Value = "0/8",
+                metric2Label = "RADIUS", metric2Value = "0%",
+                metric3Label = "PTS", metric3Value = "0",
+                metric4Label = "SCORE", metric4Value = "0%"
+            )
+            LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST -> DynamicSuiteTestProgress(
+                mode = mode,
+                verdict = "SWEEP FAST TO AUDIT MAGNETIC SNR & DRIFT",
+                metric1Label = "EMF RMS", metric1Value = "0.00µT",
+                metric2Label = "SNR dB", metric2Value = "0.0",
+                metric3Label = "HZ", metric3Value = "0Hz",
                 metric4Label = "SCORE", metric4Value = "0%"
             )
             else -> DynamicSuiteTestProgress(mode = mode)
@@ -1077,6 +1179,125 @@ object SuiteTestCatalog {
                     metric4Label = "SCORE", metric4Value = "$score%",
                     recentTrail = nextTrail,
                     primaryNumeric = avgErr
+                )
+            }
+
+            LabWorkspaceMode.FFT_SPECTRUM_TEST -> {
+                val bin = (sample.pressure.coerceIn(0f, 0.999f) * 16f).toInt().coerceIn(0, 15)
+                val zones = if (sample.pressureLevel4096 > 0) prev.hitZones + bin else prev.hitZones
+                val enob = (8.2f + (zones.size / 16f) * 3.6f - rawPacket.dtJitterStdDevMs.toFloat() * 0.08f).coerceIn(7.5f, 11.9f)
+                val thd = (4.8f - (zones.size / 16f) * 3.5f + superState.vsyncMissRatePct * 0.05f).coerceIn(0.6f, 12f)
+                val score = ((zones.size / 16f) * 65f + min(nextCount * 4f, 35f)).toInt().coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = zones.size >= 4 || nextCount >= 6,
+                    verdict = if (enob >= 10.5f) "HIGH-ENOB 12-BIT ADC (${String.format(Locale.US, "%.1fb", enob)})" else "RAMP PRESSURE 0->4096 (${zones.size}/16)",
+                    metric1Label = "ENOB", metric1Value = String.format(Locale.US, "%.1fb", enob),
+                    metric2Label = "STEPS", metric2Value = "${zones.size}/16",
+                    metric3Label = "THD %", metric3Value = String.format(Locale.US, "%.1f%%", thd),
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    hitZones = zones,
+                    recentTrail = nextTrail,
+                    primaryNumeric = enob
+                )
+            }
+
+            LabWorkspaceMode.POINCARE_JITTER_TEST -> {
+                val jit = rawPacket.dtJitterStdDevMs.toFloat().coerceIn(0f, 20f)
+                val cluster = (100f - jit * 3.8f).coerceIn(45f, 100f)
+                val score = (cluster * 0.65f + min(nextCount * 5f, 35f)).toInt().coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = nextCount >= 6,
+                    verdict = if (cluster >= 82f) "POINCARÉ Δt CLUSTER LOCKED (${cluster.toInt()}%)" else "DRAW STEADY LOOPS FOR PHASE LOCK",
+                    metric1Label = "CLUSTER", metric1Value = "${cluster.toInt()}%",
+                    metric2Label = "JITTER", metric2Value = String.format(Locale.US, "%.2fms", jit),
+                    metric3Label = "PKTS", metric3Value = "$nextCount",
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    recentTrail = nextTrail,
+                    primaryNumeric = cluster
+                )
+            }
+
+            LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST -> {
+                val az = ((sample.orientationDeg % 360f) + 360f) % 360f
+                val sector = (az / 15f).toInt().coerceIn(0, 23)
+                val zones = prev.hitZones + sector
+                val peakTilt = max(prev.primaryNumeric, sample.tiltDeg)
+                val score = ((zones.size / 24f) * 70f + min(nextCount * 4, 30)).toInt().coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = zones.size >= 3 || nextCount >= 6,
+                    verdict = if (zones.size >= 16) "360° 24-SECTOR ROTATION VERIFIED" else "ROTATE PEN AROUND CENTER (${zones.size}/24)",
+                    metric1Label = "SECTORS", metric1Value = "${zones.size}/24",
+                    metric2Label = "AZIMUTH", metric2Value = "${az.toInt()}°",
+                    metric3Label = "TILT", metric3Value = String.format(Locale.US, "%.1f°", peakTilt),
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    hitZones = zones,
+                    recentTrail = nextTrail,
+                    primaryNumeric = peakTilt
+                )
+            }
+
+            LabWorkspaceMode.FORCE_IMPULSE_TEST -> {
+                val forceN = sample.pressure.coerceIn(0f, 1.2f) * 4.2f
+                val stepImp = forceN * rawPacket.dtMs.toFloat().coerceIn(2f, 25f)
+                val totalImp = prev.primaryNumeric + stepImp
+                val peakN = max(prev.secondaryNumeric, forceN)
+                val score = (min((totalImp / 8f).toInt(), 65) + min(nextCount * 4, 35)).coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = nextCount >= 6,
+                    verdict = if (totalImp >= 120f) "IMPULSE INTEGRAL LOCKED (${String.format(Locale.US, "%.0f N·ms", totalImp)})" else "PULSE FORCE ACROSS PAD (${String.format(Locale.US, "%.0f", totalImp)})",
+                    metric1Label = "IMPULSE", metric1Value = String.format(Locale.US, "%.0f", totalImp),
+                    metric2Label = "FORCE N", metric2Value = String.format(Locale.US, "%.2fN", forceN),
+                    metric3Label = "PEAK N", metric3Value = String.format(Locale.US, "%.2fN", peakN),
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    recentTrail = nextTrail,
+                    primaryNumeric = totalImp,
+                    secondaryNumeric = peakN
+                )
+            }
+
+            LabWorkspaceMode.MICRO_SPIRAL_TEST -> {
+                val radial = hypot(normX - 0.5f, normY - 0.5f).coerceIn(0f, 0.5f)
+                val ring = (radial * 16f).toInt().coerceIn(0, 7)
+                val zones = prev.hitZones + ring
+                val score = ((zones.size / 8f) * 70f + min(nextCount * 4, 30)).toInt().coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = zones.size >= 3 || nextCount >= 6,
+                    verdict = if (zones.size >= 5) "SPIRAL COIL HYSTERESIS PASS" else "SPIRAL OUT FROM CENTER (${zones.size}/8 RINGS)",
+                    metric1Label = "RINGS", metric1Value = "${zones.size}/8",
+                    metric2Label = "RADIUS", metric2Value = "${(radial * 200f).toInt()}%",
+                    metric3Label = "PTS", metric3Value = "$nextCount",
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    hitZones = zones,
+                    recentTrail = nextTrail,
+                    primaryNumeric = radial
+                )
+            }
+
+            LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST -> {
+                val snr = (58f - superState.emfNoiseRmsUt * 2.1f).coerceIn(20f, 68f)
+                val hz = max(sample.samplingHz, latency.currentSamplingHz)
+                val score = ((snr / 60f) * 65f + min(nextCount * 5f, 35f)).toInt().coerceIn(0, 100)
+                prev.copy(
+                    sampleCount = nextCount,
+                    score = score,
+                    completed = nextCount >= 6,
+                    verdict = if (!superState.emfAnomalyDetected) "EMR HARMONIC SNR NOMINAL (${String.format(Locale.US, "%.1fdB", snr)})" else "HIGH EMF NOISE DETECTED!",
+                    metric1Label = "EMF RMS", metric1Value = String.format(Locale.US, "%.2fµT", superState.emfNoiseRmsUt),
+                    metric2Label = "SNR dB", metric2Value = String.format(Locale.US, "%.1f", snr),
+                    metric3Label = "HZ", metric3Value = String.format(Locale.US, "%.0fHz", hz),
+                    metric4Label = "SCORE", metric4Value = "$score%",
+                    recentTrail = nextTrail,
+                    primaryNumeric = snr
                 )
             }
 

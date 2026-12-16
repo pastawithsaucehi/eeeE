@@ -390,7 +390,7 @@ fun StatusModeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (basicModeEnabled) "5-Test Essential Suite" else "30-Test Diagnostic Suite",
+                        text = if (basicModeEnabled) "5-Test Essential Suite" else "36-Test Diagnostic Suite",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                     val baseCompleted = listOf(
@@ -405,7 +405,7 @@ fun StatusModeScreen(
                     } else {
                         baseCompleted + suiteTestsProgress.values.count { it.completed }
                     }
-                    val totalTests = if (basicModeEnabled) 5 else 30
+                    val totalTests = if (basicModeEnabled) 5 else 36
                     StatusBadge(
                         text = "$completedCount / $totalTests TESTED",
                         color = if (completedCount == totalTests) secondary else primary
@@ -489,7 +489,7 @@ fun StatusModeScreen(
                     Icon(Icons.Filled.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (basicModeEnabled) "Open All 5 Core Tests" else "Open All 30 Tests Hub (6–30 Included)",
+                        text = if (basicModeEnabled) "Open All 5 Core Tests" else "Open All 36 Tests Hub (6–36 Included)",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

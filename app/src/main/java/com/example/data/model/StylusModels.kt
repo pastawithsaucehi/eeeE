@@ -6,7 +6,7 @@ enum class LabTab(val label: String) {
     CANVAS("Canvas"),
     HOVER_LATENCY("Hover"),
     OSCILLOSCOPE("Sensors"),
-    TESTS_ARENA("30 Tests"),
+    TESTS_ARENA("36 Tests"),
     PEN_ARCADE("Arcade"),
     WACOM_ENG("Wacom"),
     SUBSYSTEM_HUB("Subsys"),
@@ -20,6 +20,24 @@ enum class CanvasSubMode(val label: String) {
     JITTER_LINE("Jitter Ruler"),
     PRESSURE_4096("0–4096")
 }
+
+enum class CanvasBrushFx(val label: String) {
+    STANDARD("Normal Ink"),
+    VELOCITY_HEAT("Vel Heat"),
+    TILT_PRISM("Tilt Prism"),
+    SYMMETRY_4X("4× Mirror")
+}
+
+data class CanvasCaliperStats(
+    val startX: Float = 0f,
+    val startY: Float = 0f,
+    val currentX: Float = 0f,
+    val currentY: Float = 0f,
+    val chordLengthPx: Float = 0f,
+    val chordAngleDeg: Float = 0f,
+    val totalStrokeLengthPx: Float = 0f,
+    val activeDrawing: Boolean = false
+)
 
 enum class StylusToolKind(val displayName: String) {
     STYLUS("S Pen / Stylus"),
@@ -192,6 +210,7 @@ enum class UiLayoutStyle(val label: String) {
 
 enum class SensorsSubMode(val label: String) {
     PRESSURE_4096("0–4096 & Charts"),
+    HARMONIC_FFT("DSP & Phase"),
     COMPLEX_DIAGNOSTICS("Complex Lab")
 }
 
@@ -327,6 +346,9 @@ enum class LabWorkspaceMode(val label: String) {
     STATUS("Status"),
     NEXT_LEVEL_DIAGNOSTIC("Next-Level Lab"),
     MICRO_100_SUITE("100 Micro"),
+    QUANTUM_FFT_LAB("DSP / FFT"),
+    PHYSICS_VECTOR_LAB("Physics Ink"),
+    PARALLAX_OPTICS_LAB("3D Gimbal"),
     IPAD_PENCIL_PRO_LAB("iPad Pencil Pro"),
     EMR_SYNTH_LAB("EMR Synth"),
     TOUCH_TO_VISUAL_LATENCY("Touch->Visual ms"),
@@ -361,7 +383,13 @@ enum class LabWorkspaceMode(val label: String) {
     ERASER_INVERSION_TEST("27. Tail Eraser"),
     THERMAL_BURN_TEST("28. 240Hz Burn"),
     CORNER_FLICK_TIMING_TEST("29. Corner Flick"),
-    PREDICTION_ACCURACY_TEST("30. Pred Overlay")
+    PREDICTION_ACCURACY_TEST("30. Pred Overlay"),
+    FFT_SPECTRUM_TEST("31. ADC ENOB & THD"),
+    POINCARE_JITTER_TEST("32. Poincaré Δt"),
+    AZIMUTH_24_SECTOR_TEST("33. 24-Sector Rot"),
+    FORCE_IMPULSE_TEST("34. Impulse ∫P·dt"),
+    MICRO_SPIRAL_TEST("35. Micro-Spiral"),
+    EMR_HARMONIC_DRIFT_TEST("36. EMF SNR Drift")
 }
 
 data class CalibrationTargetHit(
@@ -461,7 +489,7 @@ data class BurstSpeedTestState(
 )
 
 enum class SuiteTestCategory(val label: String) {
-    ALL("All 30"),
+    ALL("All 36"),
     PRECISION("Precision"),
     SPEED("Speed"),
     HARDWARE("Hardware")
@@ -497,7 +525,9 @@ data class DynamicSuiteTestProgress(
 enum class ArcadeSubMode(val label: String) {
     TARGET_BLITZ("Target Blitz"),
     FORCE_RIBBON("Particle FX"),
-    DARE_ROULETTE("Random Dare")
+    DARE_ROULETTE("Random Dare"),
+    HOVER_DEFUSE("Hover Defuse"),
+    TILT_SLALOM("Tilt Slalom")
 }
 
 data class ArcadeSparkPoint(
@@ -518,10 +548,16 @@ data class ArcadeDarePrompt(
 data class PenArcadeState(
     val subMode: ArcadeSubMode = ArcadeSubMode.TARGET_BLITZ,
     val score: Int = 0,
+    val highScore: Int = 0,
     val combo: Int = 0,
     val bestCombo: Int = 0,
     val targetsPopped: Int = 0,
     val daresCleared: Int = 0,
+    val hoverDefusePct: Int = 0,
+    val coresDefused: Int = 0,
+    val slalomGatesPassed: Int = 0,
+    val lastReactionMs: Long = 0L,
+    val gateTargetTiltDeg: Float = 12f,
     val targetNormX: Float = 0.5f,
     val targetNormY: Float = 0.5f,
     val targetRule: String = "HIT TARGET!",
@@ -1000,9 +1036,107 @@ data class EmrSynthState(
     val statusLabel: String = "Hover or draw on the Sonic Pad to play S Pen EMR notes"
 )
 
+enum class FftChannelMode(val label: String) {
+    PRESSURE_ADC("Pressure 4096"),
+    DELTA_T_JITTER("Sampling Δt"),
+    NIB_VELOCITY("Velocity"),
+    EMF_COIL("EMR Flux")
+}
 
+data class PoincarePoint(
+    val dtPrevMs: Float,
+    val dtNextMs: Float,
+    val isOutlier: Boolean
+)
 
+data class QuantumFftLabState(
+    val channelMode: FftChannelMode = FftChannelMode.PRESSURE_ADC,
+    val spectrumBins: List<Float> = List(16) { 0f },
+    val dominantFreqHz: Float = 0f,
+    val snrDb: Float = 0f,
+    val thdPct: Float = 0f,
+    val adcEnobBits: Float = 12.0f,
+    val nyquistHeadroomPct: Float = 100f,
+    val poincarePoints: List<PoincarePoint> = emptyList(),
+    val poincareTightnessPct: Float = 100f,
+    val sampleWindowCount: Int = 0,
+    val rawSignalHistory: List<Float> = emptyList(),
+    val statusBanner: String = "Draw or hover continuously on the Harmonic Pad to compute live 16-bin DFT, SNR & ENOB"
+)
 
+enum class PhysicsInkShader(val label: String) {
+    VELOCITY_THERMAL("Velocity"),
+    FORCE_NEWTONS("Force N"),
+    CURVATURE_JERK("Curvature"),
+    TILT_PRISM("Tilt Prism")
+}
 
+data class PhysicsStrokeSegment(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val pressure: Float,
+    val heatT: Float,
+    val tiltDeg: Float,
+    val shader: PhysicsInkShader
+)
 
+data class PhysicsVectorLabState(
+    val shader: PhysicsInkShader = PhysicsInkShader.VELOCITY_THERMAL,
+    val showVectorOverlay: Boolean = true,
+    val currentForceNewtons: Float = 0f,
+    val currentImpulseNms: Float = 0f,
+    val totalCumulativeImpulse: Float = 0f,
+    val instantPowerMw: Float = 0f,
+    val angularTorqueMnm: Float = 0f,
+    val curvatureRadiusPx: Float = 0f,
+    val peakVelocityPxMs: Float = 0f,
+    val vecVx: Float = 0f,
+    val vecVy: Float = 0f,
+    val tiltDeg: Float = 0f,
+    val azimuthDeg: Float = 0f,
+    val cursorX: Float = 0f,
+    val cursorY: Float = 0f,
+    val hasActiveCursor: Boolean = false,
+    val segments: List<PhysicsStrokeSegment> = emptyList(),
+    val sampleCount: Int = 0
+)
 
+data class ParallaxOpticsLabState(
+    val glassThicknessMm: Float = 0.8f,
+    val currentTiltDeg: Float = 0f,
+    val currentAzimuthDeg: Float = 0f,
+    val currentHoverMm: Float = 0f,
+    val parallaxOffsetXPx: Float = 0f,
+    val parallaxOffsetYPx: Float = 0f,
+    val totalParallaxPx: Float = 0f,
+    val maxParallaxPx: Float = 0f,
+    val sectors24Hit: Set<Int> = emptySet(),
+    val opticsStabilityPct: Float = 100f,
+    val sampleCount: Int = 0,
+    val trailOffsets: List<Pair<Float, Float>> = emptyList()
+)
+
+data class HoverLabMetricsState(
+    val currentHoverDist: Float = 0f,
+    val maxHoverDist: Float = 0f,
+    val hoverStabilityPct: Float = 100f,
+    val approachVelocityPerSec: Float = 0f,
+    val hoverBandsHit: Set<Int> = emptySet(),
+    val hoverDwellCount: Int = 0,
+    val drillStep: Int = 1,
+    val drillCompletedRuns: Int = 0,
+    val drillBestMs: Double = 0.0
+)
+
+data class AirGestureVectorState(
+    val detectedGesture: String = "STANDBY",
+    val vectorAngleDeg: Float = 0f,
+    val vectorVelocityPxMs: Float = 0f,
+    val trailPoints: List<Pair<Float, Float>> = emptyList(),
+    val validatedDirs: Set<String> = emptySet(),
+    val hidPingCount: Int = 0,
+    val lastHidPingMs: Double = 0.0,
+    val lastHidPingStatus: String = "READY"
+)

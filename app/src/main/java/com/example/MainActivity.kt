@@ -107,6 +107,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,8 +137,11 @@ import com.example.ui.screens.NextLevelDiagnosticScreen
 import com.example.ui.screens.NibTiltTestModeScreen
 import com.example.ui.screens.OscilloscopeScreen
 import com.example.ui.screens.PalmTestModeScreen
+import com.example.ui.screens.ParallaxOpticsLabScreen
 import com.example.ui.screens.PenArcadeScreen
+import com.example.ui.screens.PhysicsVectorLabScreen
 import com.example.ui.screens.PrecisionCanvasScreen
+import com.example.ui.screens.QuantumFftLabScreen
 import com.example.ui.screens.QuickAuditModeScreen
 import com.example.ui.screens.StatusModeScreen
 import com.example.ui.screens.SubsystemStatusScreen
@@ -221,6 +225,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
     val haymanModeEnabled by viewModel.haymanModeEnabled.collectAsStateWithLifecycle()
     val android8To11HaymanEnabled by viewModel.android8To11HaymanEnabled.collectAsStateWithLifecycle()
     val calibrationModeEnabled by viewModel.calibrationModeEnabled.collectAsStateWithLifecycle()
+    val spectralOverdriveEnabled by viewModel.spectralOverdriveEnabled.collectAsStateWithLifecycle()
     val uiLayoutStyle by viewModel.uiLayoutStyle.collectAsStateWithLifecycle()
     val stylusOnlyMode by viewModel.stylusOnlyMode.collectAsStateWithLifecycle()
     val oscilloscopePaused by viewModel.oscilloscopePaused.collectAsStateWithLifecycle()
@@ -264,6 +269,13 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
     val micro100State by viewModel.micro100State.collectAsStateWithLifecycle()
     val iPadPencilProState by viewModel.iPadPencilProState.collectAsStateWithLifecycle()
     val emrSynthState by viewModel.emrSynthState.collectAsStateWithLifecycle()
+    val quantumFftState by viewModel.quantumFftState.collectAsStateWithLifecycle()
+    val physicsVectorState by viewModel.physicsVectorState.collectAsStateWithLifecycle()
+    val parallaxOpticsState by viewModel.parallaxOpticsState.collectAsStateWithLifecycle()
+    val canvasBrushFx by viewModel.canvasBrushFx.collectAsStateWithLifecycle()
+    val canvasCaliperStats by viewModel.canvasCaliperStats.collectAsStateWithLifecycle()
+    val hoverLabMetrics by viewModel.hoverLabMetrics.collectAsStateWithLifecycle()
+    val airGestureVectorState by viewModel.airGestureVectorState.collectAsStateWithLifecycle()
     val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
     val recordedSampleCount by viewModel.recordedSampleCount.collectAsStateWithLifecycle()
     val rejectedFingerCount by viewModel.rejectedFingerCount.collectAsStateWithLifecycle()
@@ -319,6 +331,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val narrowPhone = maxWidth < 420.dp
 
         val visibleTabs = remember(basicModeEnabled, note8ModeEnabled) {
             if (basicModeEnabled) {
@@ -339,50 +352,67 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     TopAppBar(
                         expandedHeight = 48.dp,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        windowInsets = TopAppBarDefaults.windowInsets,
                         title = {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "S Pen Lab",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    maxLines = 1
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = if (narrowPhone) 16.sp else 18.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 if (basicModeEnabled) {
                                     StatusBadge(
                                         text = "BASIC • 5 TESTS",
                                         color = MaterialTheme.colorScheme.secondary,
+                                        compact = narrowPhone,
                                         modifier = Modifier.testTag("topbar_basic_badge")
                                     )
                                 } else if (note8ModeEnabled && !haymanModeEnabled) {
                                     StatusBadge(
-                                        text = "Note 8 • BT Off",
-                                        color = MaterialTheme.colorScheme.tertiary
+                                        text = if (complexTestingEnabled || superComplexModeEnabled || calibrationModeEnabled) {
+                                            "Note 8"
+                                        } else {
+                                            "Note 8 • No BT"
+                                        },
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        compact = true
                                     )
                                 } else if (liquidGlassEnabled && !haymanModeEnabled) {
                                     StatusBadge(
                                         text = if (ipadOs26To27Enabled) "LIQUID GLASS 26–27" else "LIQUID GLASS",
                                         color = MaterialTheme.colorScheme.primary,
+                                        compact = narrowPhone,
                                         modifier = Modifier.testTag("topbar_liquid_glass_badge")
                                     )
                                 } else if (ipadStylusModeEnabled && !haymanModeEnabled) {
                                     StatusBadge(
                                         text = "iPad Stylus",
                                         color = MaterialTheme.colorScheme.secondary,
+                                        compact = narrowPhone,
                                         modifier = Modifier.testTag("topbar_ipad_stylus_badge")
                                     )
                                 } else if (!complexTestingEnabled && !superComplexModeEnabled && !haymanModeEnabled && !calibrationModeEnabled) {
                                     StatusBadge(
                                         text = deviceProfile.matchedGeneration,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        compact = narrowPhone
                                     )
                                 }
                                 if (calibrationModeEnabled) {
                                     StatusBadge(
                                         text = "CAL PRO",
                                         color = VioletTilt,
+                                        compact = true,
                                         modifier = Modifier
                                             .clickable {
                                                 viewModel.selectTab(LabTab.OSCILLOSCOPE)
@@ -395,6 +425,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                     StatusBadge(
                                         text = if (android8To11HaymanEnabled) "HAYMAN 8–11" else "HAYMAN",
                                         color = MaterialTheme.colorScheme.error,
+                                        compact = true,
                                         modifier = Modifier
                                             .clickable {
                                                 viewModel.selectTab(LabTab.OSCILLOSCOPE)
@@ -403,10 +434,23 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             .testTag("topbar_hayman_badge")
                                     )
                                 }
+                                if (spectralOverdriveEnabled && !basicModeEnabled) {
+                                    StatusBadge(
+                                        text = "FFT DSP",
+                                        color = VioletTilt,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .clickable {
+                                                viewModel.selectWorkspaceMode(LabWorkspaceMode.QUANTUM_FFT_LAB)
+                                            }
+                                            .testTag("topbar_spectral_badge")
+                                    )
+                                }
                                 if (complexTestingEnabled || superComplexModeEnabled) {
                                     StatusBadge(
                                         text = if (superComplexModeEnabled) "SUPER" else "COMPLEX",
                                         color = if (superComplexModeEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                                        compact = true,
                                         modifier = Modifier
                                             .clickable {
                                                 viewModel.selectTab(LabTab.OSCILLOSCOPE)
@@ -543,10 +587,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }
-                                    val tabDisplayLabel = if (basicModeEnabled && tab == LabTab.TESTS_ARENA) {
-                                        "5 Tests"
-                                    } else {
-                                        tab.label
+                                    val tabDisplayLabel = when {
+                                        basicModeEnabled && tab == LabTab.TESTS_ARENA -> "5 Tests"
+                                        !basicModeEnabled && narrowPhone && tab == LabTab.OSCILLOSCOPE -> "Sensor"
+                                        !basicModeEnabled && narrowPhone && tab == LabTab.TESTS_ARENA -> "Tests"
+                                        else -> tab.label
                                     }
                                     Column(
                                         modifier = Modifier
@@ -554,7 +599,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             .defaultMinSize(minHeight = 48.dp)
                                             .clip(RoundedCornerShape(if (liquidGlassEnabled) 16.dp else 14.dp))
                                             .clickable { viewModel.selectTab(tab) }
-                                            .padding(vertical = 4.dp)
+                                            .padding(horizontal = 1.dp, vertical = 4.dp)
                                             .testTag("nav_tab_${tab.name.lowercase()}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
@@ -589,10 +634,15 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             text = tabDisplayLabel,
                                             maxLines = 1,
                                             softWrap = false,
-                                            fontSize = if (basicModeEnabled) 10.sp else 7.5.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = if (basicModeEnabled) 10.sp else 8.5.sp,
+                                                letterSpacing = (-0.25).sp,
+                                                lineHeight = 10.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            ),
                                             color = itemColor,
-                                            overflow = TextOverflow.Clip
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -611,7 +661,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             .clickable {
                                                 viewModel.selectWorkspaceMode(LabWorkspaceMode.NEXT_LEVEL_DIAGNOSTIC)
                                             }
-                                            .padding(vertical = 4.dp)
+                                            .padding(horizontal = 1.dp, vertical = 4.dp)
                                             .testTag("bottom_next_level_mode_tab"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
@@ -641,10 +691,15 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             text = "NextLv",
                                             maxLines = 1,
                                             softWrap = false,
-                                            fontSize = 7.5.sp,
-                                            fontWeight = if (selectedNext) FontWeight.Bold else FontWeight.Medium,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 8.5.sp,
+                                                letterSpacing = (-0.25).sp,
+                                                lineHeight = 10.sp,
+                                                fontWeight = if (selectedNext) FontWeight.Bold else FontWeight.Medium,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            ),
                                             color = itemColor,
-                                            overflow = TextOverflow.Clip
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -740,6 +795,9 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 LabWorkspaceMode.MICRO_100_SUITE -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.IPAD_PENCIL_PRO_LAB -> VioletTilt
                                 LabWorkspaceMode.EMR_SYNTH_LAB -> VioletTilt
+                                LabWorkspaceMode.QUANTUM_FFT_LAB -> VioletTilt
+                                LabWorkspaceMode.PHYSICS_VECTOR_LAB -> MaterialTheme.colorScheme.secondary
+                                LabWorkspaceMode.PARALLAX_OPTICS_LAB -> MaterialTheme.colorScheme.primary
                                 LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.HOVER_TILT_LAB -> VioletTilt
                                 LabWorkspaceMode.AIR_ACTIONS_VALIDATOR -> MaterialTheme.colorScheme.tertiary
@@ -750,6 +808,8 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 LabWorkspaceMode.FEATHER_TOUCH_TEST,
                                 LabWorkspaceMode.TILT_SHADING_TEST,
                                 LabWorkspaceMode.CIRCLE_TRACER_TEST,
+                                LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST,
+                                LabWorkspaceMode.MICRO_SPIRAL_TEST,
                                 LabWorkspaceMode.CORNER_MICRO_TAP_TEST -> VioletTilt
                                 LabWorkspaceMode.QUICK_AUDIT,
                                 LabWorkspaceMode.HOVER_HEIGHT_TEST,
@@ -758,6 +818,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 LabWorkspaceMode.BARREL_CADENCE_TEST,
                                 LabWorkspaceMode.ERASER_INVERSION_TEST,
                                 LabWorkspaceMode.MAGNET_INTERFERENCE_TEST,
+                                LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST,
                                 LabWorkspaceMode.EMF_COIL_MAP_TEST -> MaterialTheme.colorScheme.tertiary
                                 LabWorkspaceMode.PALM_TEST -> MaterialTheme.colorScheme.error
                                 LabWorkspaceMode.NIB_TILT_TEST,
@@ -767,11 +828,14 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 LabWorkspaceMode.STROKE_CONTINUITY_TEST,
                                 LabWorkspaceMode.HOVER_FLICK_SNAP_TEST,
                                 LabWorkspaceMode.PREDICTION_ACCURACY_TEST,
+                                LabWorkspaceMode.POINCARE_JITTER_TEST,
                                 LabWorkspaceMode.BATCH_SYNC_TEST -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.BURST_TEST,
                                 LabWorkspaceMode.SCREEN_PROTECTOR_TEST,
                                 LabWorkspaceMode.SUBPIXEL_QUANT_TEST,
                                 LabWorkspaceMode.THERMAL_BURN_TEST,
+                                LabWorkspaceMode.FFT_SPECTRUM_TEST,
+                                LabWorkspaceMode.FORCE_IMPULSE_TEST,
                                 LabWorkspaceMode.CORNER_FLICK_TIMING_TEST -> MaterialTheme.colorScheme.primary
                             }
                             Surface(
@@ -960,6 +1024,34 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 onSaveSession = { viewModel.saveEmrSynthToLogs() }
                             )
 
+                            LabWorkspaceMode.QUANTUM_FFT_LAB -> QuantumFftLabScreen(
+                                state = quantumFftState,
+                                currentSample = currentSample,
+                                onSelectChannel = { ch -> viewModel.selectFftChannel(ch) },
+                                onMotionEvent = { ev -> viewModel.recordQuantumFftMotionEvent(ev) },
+                                onReset = { viewModel.resetQuantumFftLab() },
+                                onSaveReport = { viewModel.saveQuantumFftToLogs() }
+                            )
+
+                            LabWorkspaceMode.PHYSICS_VECTOR_LAB -> PhysicsVectorLabScreen(
+                                state = physicsVectorState,
+                                currentSample = currentSample,
+                                onSelectShader = { sh -> viewModel.selectPhysicsShader(sh) },
+                                onToggleVectorOverlay = { viewModel.togglePhysicsVectorOverlay() },
+                                onMotionEvent = { ev -> viewModel.recordPhysicsInkMotionEvent(ev) },
+                                onReset = { viewModel.resetPhysicsVectorLab() },
+                                onSaveReport = { viewModel.savePhysicsVectorToLogs() }
+                            )
+
+                            LabWorkspaceMode.PARALLAX_OPTICS_LAB -> ParallaxOpticsLabScreen(
+                                state = parallaxOpticsState,
+                                currentSample = currentSample,
+                                onSelectGlassThickness = { mm -> viewModel.setParallaxGlassThickness(mm) },
+                                onMotionEvent = { ev -> viewModel.recordParallaxOpticsMotionEvent(ev) },
+                                onReset = { viewModel.resetParallaxOpticsLab() },
+                                onSaveReport = { viewModel.saveParallaxOpticsToLogs() }
+                            )
+
                             LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> TouchToVisualLatencyScreen(
                                 state = touchToVisualState,
                                 currentSample = currentSample,
@@ -1086,7 +1178,13 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 else viewModel.startRecording("Canvas Precision")
                             },
                             onQuickSave = { viewModel.quickSaveLiveBuffer() },
-                            basicModeEnabled = basicModeEnabled
+                            basicModeEnabled = basicModeEnabled,
+                            spectralOverdriveEnabled = spectralOverdriveEnabled,
+                            quantumFftState = quantumFftState,
+                            canvasBrushFx = canvasBrushFx,
+                            caliperStats = canvasCaliperStats,
+                            onSelectBrushFx = { fx -> viewModel.selectCanvasBrushFx(fx) },
+                            onCanvasSizeChanged = { cw, ch -> viewModel.updateCanvasBounds(cw, ch) }
                         )
 
                         LabTab.HOVER_LATENCY -> HoverLatencyScreen(
@@ -1117,7 +1215,10 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             },
                             onOpenHoverTiltLab = {
                                 viewModel.selectWorkspaceMode(LabWorkspaceMode.HOVER_TILT_LAB)
-                            }
+                            },
+                            hoverLabMetrics = hoverLabMetrics,
+                            onRecordHoverDrillHit = { ms -> viewModel.recordHoverDrillHit(ms) },
+                            onResetHoverMetrics = { viewModel.resetHoverLabMetrics() }
                         )
 
                         LabTab.OSCILLOSCOPE -> OscilloscopeScreen(
@@ -1149,7 +1250,13 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             onToggleSuperComplexMode = { enabled -> viewModel.setSuperComplexMode(enabled) },
                             onToggleHaymanMode = { enabled -> viewModel.setHaymanMode(enabled) },
                             onCalibrateEmf = { viewModel.calibrateEmfBaseline() },
-                            onOpenSettings = { showSettingsDialog = true }
+                            onOpenSettings = { showSettingsDialog = true },
+                            spectralOverdriveEnabled = spectralOverdriveEnabled && !basicModeEnabled,
+                            quantumFftState = quantumFftState,
+                            basicModeEnabled = basicModeEnabled,
+                            onSelectFftChannel = { ch -> viewModel.selectFftChannel(ch) },
+                            onFftProbeMotionEvent = { ev -> viewModel.recordQuantumFftMotionEvent(ev) },
+                            onResetFft = { viewModel.resetQuantumFftLab() }
                         )
 
                         LabTab.TESTS_ARENA -> TestsArenaBottomTabScreen(
@@ -1258,7 +1365,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             onOpenSettings = { showSettingsDialog = true },
                             onOpenAirValidator = {
                                 viewModel.selectWorkspaceMode(LabWorkspaceMode.AIR_ACTIONS_VALIDATOR)
-                            }
+                            },
+                            airGestureState = airGestureVectorState,
+                            onAirGestureMotionEvent = { w, h, ev -> viewModel.recordAirGestureMotionEvent(w, h, ev) },
+                            onResetAirGesture = { viewModel.resetAirGestureVectorLab() },
+                            onRunHidPing = { viewModel.runHidProbePing() }
                         )
 
                         LabTab.DATA_LOGS -> DataLogsScreen(
@@ -1273,6 +1384,9 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             rawMotionPacket = rawMotionPacket,
                             superComplexState = superComplexState,
                             haymanState = haymanState,
+                            liveWaveform = waveformBuffer,
+                            liveLatency = latencyMetrics,
+                            livePressureStats = pressureStats,
                             onQuickSaveSnapshot = { viewModel.quickSaveLiveBuffer() },
                             onOpenSessionPdf = { session ->
                                 val payload = viewModel.prepareSessionPdfExport(session)
@@ -1416,6 +1530,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
             haymanModeEnabled = haymanModeEnabled,
             android8To11HaymanEnabled = android8To11HaymanEnabled,
             calibrationModeEnabled = calibrationModeEnabled,
+            spectralOverdriveEnabled = spectralOverdriveEnabled,
             uiLayoutStyle = uiLayoutStyle,
             darkTheme = darkTheme,
             stylusOnlyMode = stylusOnlyMode,
@@ -1430,6 +1545,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
             onToggleHaymanMode = { enabled -> viewModel.setHaymanMode(enabled) },
             onToggleAndroid8To11Hayman = { enabled -> viewModel.setAndroid8To11HaymanMode(enabled) },
             onToggleCalibrationMode = { enabled -> viewModel.setCalibrationMode(enabled) },
+            onToggleSpectralOverdrive = { enabled -> viewModel.setSpectralOverdriveMode(enabled) },
             onSelectUiLayoutStyle = { style -> viewModel.setUiLayoutStyle(style) },
             onToggleDarkTheme = { viewModel.toggleTheme() },
             onToggleStylusOnly = { viewModel.toggleStylusOnlyMode() },
@@ -1450,6 +1566,7 @@ private fun SettingsDialog(
     haymanModeEnabled: Boolean,
     android8To11HaymanEnabled: Boolean,
     calibrationModeEnabled: Boolean,
+    spectralOverdriveEnabled: Boolean,
     uiLayoutStyle: UiLayoutStyle,
     darkTheme: Boolean,
     stylusOnlyMode: Boolean,
@@ -1464,6 +1581,7 @@ private fun SettingsDialog(
     onToggleHaymanMode: (Boolean) -> Unit,
     onToggleAndroid8To11Hayman: (Boolean) -> Unit,
     onToggleCalibrationMode: (Boolean) -> Unit,
+    onToggleSpectralOverdrive: (Boolean) -> Unit,
     onSelectUiLayoutStyle: (UiLayoutStyle) -> Unit,
     onToggleDarkTheme: () -> Unit,
     onToggleStylusOnly: () -> Unit,
@@ -1639,6 +1757,29 @@ private fun SettingsDialog(
                         checked = calibrationModeEnabled,
                         onCheckedChange = onToggleCalibrationMode,
                         modifier = Modifier.testTag("calibration_mode_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Spectral Overdrive DSP",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Streams a live 16-bin Hann DFT sparkline, ADC ENOB & SNR telemetry HUD across Canvas and Sensors.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = spectralOverdriveEnabled,
+                        onCheckedChange = onToggleSpectralOverdrive,
+                        modifier = Modifier.testTag("spectral_overdrive_switch")
                     )
                 }
 
@@ -1856,6 +1997,9 @@ private fun workspaceModeIcon(mode: LabWorkspaceMode): ImageVector = when (mode)
     LabWorkspaceMode.MICRO_100_SUITE -> Icons.Filled.Apps
     LabWorkspaceMode.IPAD_PENCIL_PRO_LAB -> Icons.Filled.Draw
     LabWorkspaceMode.EMR_SYNTH_LAB -> Icons.Filled.GraphicEq
+    LabWorkspaceMode.QUANTUM_FFT_LAB -> Icons.Filled.GraphicEq
+    LabWorkspaceMode.PHYSICS_VECTOR_LAB -> Icons.Filled.Gesture
+    LabWorkspaceMode.PARALLAX_OPTICS_LAB -> Icons.Filled.Layers
     LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> Icons.Filled.Speed
     LabWorkspaceMode.HOVER_TILT_LAB -> Icons.Filled.Layers
     LabWorkspaceMode.AIR_ACTIONS_VALIDATOR -> Icons.Filled.Bluetooth
@@ -1889,4 +2033,10 @@ private fun workspaceModeIcon(mode: LabWorkspaceMode): ImageVector = when (mode)
     LabWorkspaceMode.THERMAL_BURN_TEST -> Icons.Filled.Speed
     LabWorkspaceMode.CORNER_FLICK_TIMING_TEST -> Icons.Filled.FlashOn
     LabWorkspaceMode.PREDICTION_ACCURACY_TEST -> Icons.Filled.CheckCircle
+    LabWorkspaceMode.FFT_SPECTRUM_TEST -> Icons.Filled.GraphicEq
+    LabWorkspaceMode.POINCARE_JITTER_TEST -> Icons.Filled.BlurOn
+    LabWorkspaceMode.AZIMUTH_24_SECTOR_TEST -> Icons.Filled.Radar
+    LabWorkspaceMode.FORCE_IMPULSE_TEST -> Icons.Filled.Bolt
+    LabWorkspaceMode.MICRO_SPIRAL_TEST -> Icons.Filled.RadioButtonChecked
+    LabWorkspaceMode.EMR_HARMONIC_DRIFT_TEST -> Icons.AutoMirrored.Filled.ShowChart
 }

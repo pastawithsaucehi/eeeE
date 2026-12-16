@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.BluetoothSearching
@@ -37,13 +41,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AirActionChecklistState
+import com.example.data.model.AirGestureVectorState
 import com.example.data.model.BluetoothSPenStatus
 import com.example.data.model.EmfTelemetrySnapshot
 import com.example.data.model.GyroSamplePoint
@@ -53,6 +68,7 @@ import com.example.data.model.KeyButtonEventLog
 import com.example.data.model.NoteDeviceProfile
 import com.example.data.model.RawMotionPacket
 import com.example.data.model.StylusTelemetrySample
+import com.example.data.model.StylusToolKind
 import com.example.data.model.SuperComplexTelemetryState
 import com.example.data.model.UiLayoutStyle
 import com.example.ui.components.AirBtHorizonAndSignalMatrix
@@ -66,6 +82,7 @@ import com.example.ui.components.SuperComplexCommandBanner
 import com.example.ui.components.modePanelAccentColor
 import com.example.ui.components.modePanelShape
 import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.VioletTilt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +113,10 @@ fun AirBluetoothScreen(
     onClearButtonLogs: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAirValidator: () -> Unit = {},
+    airGestureState: AirGestureVectorState = AirGestureVectorState(),
+    onAirGestureMotionEvent: (Float, Float, MotionEvent) -> Unit = { _, _, _ -> },
+    onResetAirGesture: () -> Unit = {},
+    onRunHidPing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -136,19 +157,20 @@ fun AirBluetoothScreen(
             Text(
                 text = "Bluetooth, Air Actions & Buttons",
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).padding(end = 6.dp)
             )
             if (haymanModeEnabled) {
                 StatusBadge(
                     text = if (haymanState.legacyAndroid8To11Mode) "HAYMAN 8–11" else "HAYMAN",
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    compact = isAdvancedMode
                 )
             } else if (superComplexModeEnabled) {
-                StatusBadge(text = "SUPER", color = MaterialTheme.colorScheme.tertiary)
+                StatusBadge(text = "SUPER", color = MaterialTheme.colorScheme.tertiary, compact = isAdvancedMode)
             } else if (calibrationModeEnabled) {
-                StatusBadge(text = "CAL PRO", color = com.example.ui.theme.VioletTilt)
+                StatusBadge(text = "CAL PRO", color = com.example.ui.theme.VioletTilt, compact = isAdvancedMode)
             } else if (complexTestingEnabled) {
-                StatusBadge(text = "COMPLEX", color = MaterialTheme.colorScheme.secondary)
+                StatusBadge(text = "COMPLEX", color = MaterialTheme.colorScheme.secondary, compact = isAdvancedMode)
             }
         }
         if (!compactHud && !isAdvancedMode) {
@@ -222,6 +244,261 @@ fun AirBluetoothScreen(
             )
         }
 
+        // Interactive Air Gesture Direction Vector Pad + Combo Trainer RIGHT ABOVE THE FOLD
+        var gPadW by remember { mutableFloatStateOf(0f) }
+        var gPadH by remember { mutableFloatStateOf(0f) }
+        val primaryCol = MaterialTheme.colorScheme.primary
+        val secondaryCol = MaterialTheme.colorScheme.secondary
+        Surface(
+            shape = panelShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.4.dp, VioletTilt.copy(alpha = 0.75f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("air_bt_gesture_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                        Text(
+                            text = "Air Gesture Direction Trainer",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Vector: ${airGestureState.detectedGesture} (${String.format(Locale.US, "%.0f°", airGestureState.vectorAngleDeg)})",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            color = VioletTilt
+                        )
+                    }
+                    StatusBadge(
+                        text = "${airGestureState.validatedDirs.size}/5 DIRS",
+                        color = if (airGestureState.validatedDirs.size >= 4) secondaryCol else primaryCol,
+                        compact = true
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .background(MaterialTheme.colorScheme.background, panelShape)
+                        .onSizeChanged { sz ->
+                            gPadW = sz.width.toFloat()
+                            gPadH = sz.height.toFloat()
+                        }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        drawLine(
+                            color = primaryCol.copy(alpha = 0.16f),
+                            start = Offset(0f, h / 2f),
+                            end = Offset(w, h / 2f),
+                            strokeWidth = 1f
+                        )
+                        drawLine(
+                            color = primaryCol.copy(alpha = 0.16f),
+                            start = Offset(w / 2f, 0f),
+                            end = Offset(w / 2f, h),
+                            strokeWidth = 1f
+                        )
+                        val pts = airGestureState.trailPoints
+                        if (pts.size >= 2) {
+                            val p = Path()
+                            pts.forEachIndexed { idx, (nx, ny) ->
+                                val px = nx * w
+                                val py = ny * h
+                                if (idx == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                            }
+                            drawPath(
+                                path = p,
+                                color = VioletTilt,
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            val last = pts.last()
+                            drawCircle(
+                                color = secondaryCol,
+                                radius = 5.dp.toPx(),
+                                center = Offset(last.first * w, last.second * h)
+                            )
+                        }
+                    }
+                    if (airGestureState.trailPoints.isEmpty()) {
+                        Text(
+                            text = "Swipe Up, Down, Left, Right, or Circle (Hold Button for Combo)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 12.dp)
+                        )
+                    }
+                    RawStylusCaptureOverlay(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("air_bt_gesture_pad"),
+                        onMotionEvent = { ev -> onAirGestureMotionEvent(gPadW, gPadH, ev) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("UP", "DOWN", "LEFT", "RIGHT", "CIRCLE").forEach { dir ->
+                        val hit = airGestureState.validatedDirs.contains(dir)
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (hit) secondaryCol.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, if (hit) secondaryCol else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = dir,
+                                    style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = if (hit) secondaryCol else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live HID & MotionEvent Bitmask Decoder + One-Tap BT Probe Ping RIGHT BELOW GESTURE TRAINER
+        Surface(
+            shape = panelShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("air_bt_hid_decoder_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "HID Packet & Bitmask Decoder",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
+                    StatusBadge(
+                        text = "MASK ${rawMotionPacket.buttonStateHex}",
+                        color = MaterialTheme.colorScheme.primary,
+                        compact = true
+                    )
+                }
+
+                val flags = listOf(
+                    "BTN_PRI" to currentSample.primaryButtonPressed,
+                    "BTN_SEC" to currentSample.secondaryButtonPressed,
+                    "ERASER" to (currentSample.toolKind == StylusToolKind.ERASER),
+                    "HOVER" to currentSample.isHovering,
+                    "CONTACT" to currentSample.isContact,
+                    "BLE_LINK" to bluetoothStatus.bluetoothEnabled
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    flags.forEach { (label, active) ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (active) MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.secondary
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            )
+                        ) {
+                            Text(
+                                text = if (active) "$label:1" else "$label:0",
+                                style = MonoMetricStyle.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                                color = if (active) MaterialTheme.colorScheme.secondary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onRunHidPing,
+                        shape = panelShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("air_bt_hid_ping_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Run HID probe ping",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Run BT/HID Ping", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onResetAirGesture,
+                        shape = panelShape,
+                        modifier = Modifier.testTag("air_bt_gesture_reset_button")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Reset gesture pad", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset Pad", maxLines = 1)
+                    }
+                }
+
+                if (airGestureState.hidPingCount > 0) {
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "Ping #%d: %s (%.2f ms)",
+                            airGestureState.hidPingCount,
+                            airGestureState.lastHidPingStatus,
+                            airGestureState.lastHidPingMs
+                        ),
+                        style = MonoMetricStyle.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+
         // Interactive Hover + Side Button Validation Pad
         Surface(
             modifier = Modifier
@@ -230,7 +507,7 @@ fun AirBluetoothScreen(
                     when {
                         compactHud -> 82.dp
                         isAdvancedMode -> 86.dp
-                        else -> 112.dp
+                        else -> 98.dp
                     }
                 ),
             shape = panelShape,
@@ -307,14 +584,21 @@ fun AirBluetoothScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Input & Air Action Checklist", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Input & Air Action Checklist",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
                     StatusBadge(
                         text = if (note8ModeEnabled) "EMR Only (Note 8 Mode)"
                         else if (ipadStylusModeEnabled) "iPad / Apple Pencil HID"
                         else if (deviceProfile.supportsAirActions) "Air Actions Capable"
                         else if (deviceProfile.supportsBleSPen) "BLE Click (Note 9)"
                         else "EMR Only (Note 8)",
-                        color = if (ipadStylusModeEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                        color = if (ipadStylusModeEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        compact = true
                     )
                 }
 
@@ -369,8 +653,14 @@ fun AirBluetoothScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Super Complex HID & Air-Motion Diagnostics", style = MaterialTheme.typography.titleSmall)
-                        StatusBadge(text = "${superComplexState.sensorMatrix.size} SENSORS", color = MaterialTheme.colorScheme.tertiary)
+                        Text(
+                            text = "Super Complex HID & Air-Motion Diagnostics",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                        )
+                        StatusBadge(text = "${superComplexState.sensorMatrix.size} SENSORS", color = MaterialTheme.colorScheme.tertiary, compact = true)
                     }
                     StatKeyValueRow("Button / Source Hex", "${rawMotionPacket.buttonStateHex} • ${rawMotionPacket.sourceHex}")
                     StatKeyValueRow("EMR Coil Lock / Hover Z", "${if (emfSnapshot.emrCoilLocked) "LOCKED" else "SCANNING"} • ${String.format(Locale.US, "%.3f", emfSnapshot.emrHoverDistance)}")
@@ -402,6 +692,7 @@ fun AirBluetoothScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -410,7 +701,12 @@ fun AirBluetoothScreen(
                             contentDescription = "Bluetooth S Pen status",
                             tint = if (note8ModeEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                         )
-                        Text("Bluetooth & BLE S Pen Link", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Bluetooth & BLE S Pen Link",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     StatusBadge(
                         text = when {
@@ -424,7 +720,8 @@ fun AirBluetoothScreen(
                         },
                         color = if (note8ModeEnabled) MaterialTheme.colorScheme.tertiary
                         else if (ipadStylusModeEnabled || (bluetoothStatus.bluetoothEnabled && bluetoothStatus.permissionGranted))
-                            MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+                            MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                        compact = true
                     )
                 }
 
@@ -624,14 +921,21 @@ fun AirBluetoothScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Button & KeyEvent Stream (${buttonLogs.size})", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Button & KeyEvent Stream (${buttonLogs.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
                     OutlinedButton(
                         onClick = onClearButtonLogs,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("clear_button_logs")
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear event stream", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Clear")
+                        Text("Clear", maxLines = 1)
                     }
                 }
 
@@ -690,6 +994,7 @@ private fun ChecklistRow(label: String, detected: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -84,8 +85,8 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("S Pen Lab", appName)
-        assertEquals("3.7", BuildConfig.VERSION_NAME)
-        assertEquals(37, BuildConfig.VERSION_CODE)
+        assertEquals("3.9", BuildConfig.VERSION_NAME)
+        assertEquals(39, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -891,7 +892,7 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("status_mode_screen").assertIsDisplayed()
         composeRule.onNodeWithText("S Pen & System Status").assertIsDisplayed()
-        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithText("36-Test Diagnostic Suite").assertIsDisplayed()
         composeRule.onNodeWithTag("status_pulse_check_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("status_probe_pad").performScrollTo().performTouchInput {
@@ -997,7 +998,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tests_arena_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithText("36-Test Diagnostic Suite").assertIsDisplayed()
         composeRule.onNodeWithTag("tests_arena_screen")
             .performScrollToNode(hasTestTag("suite_card_edge_bezel_test"))
         composeRule.onNodeWithTag("suite_card_edge_bezel_test").performClick()
@@ -1405,6 +1406,8 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("next_level_diagnostic_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_hero_console").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_level_jump_khz").assertIsDisplayed()
         composeRule.onNodeWithTag("next_level_manual_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("next_level_arena_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("next_level_pad").performScrollTo().assertIsDisplayed()
@@ -1762,8 +1765,10 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tests_arena_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
-        composeRule.onNodeWithTag("suite_open_ipad_pro_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("36-Test Diagnostic Suite").assertIsDisplayed()
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_open_ipad_pro_button"))
+        composeRule.onNodeWithTag("suite_open_ipad_pro_button").assertIsDisplayed()
 
         // Test #16: Screen Protector Attenuation
         composeRule.onNodeWithTag("tests_arena_screen")
@@ -1945,10 +1950,12 @@ class ExampleRobolectricTest {
             vm.setSuperComplexMode(true)
             vm.setHaymanMode(true)
             vm.setCalibrationMode(true)
+            vm.setSpectralOverdriveMode(true)
             vm.selectWorkspaceMode(LabWorkspaceMode.EMR_SYNTH_LAB)
         }
         composeRule.waitForIdle()
         org.junit.Assert.assertTrue(vm.superComplexModeEnabled.value)
+        org.junit.Assert.assertTrue(vm.spectralOverdriveEnabled.value)
         org.junit.Assert.assertEquals(LabWorkspaceMode.EMR_SYNTH_LAB, vm.workspaceMode.value)
 
         // Enable Basic Mode in Settings
@@ -1965,10 +1972,13 @@ class ExampleRobolectricTest {
         org.junit.Assert.assertFalse(vm.superComplexModeEnabled.value)
         org.junit.Assert.assertFalse(vm.haymanModeEnabled.value)
         org.junit.Assert.assertFalse(vm.calibrationModeEnabled.value)
+        org.junit.Assert.assertFalse(vm.spectralOverdriveEnabled.value)
         org.junit.Assert.assertEquals(LabWorkspaceMode.BENCH, vm.workspaceMode.value)
 
-        // Top badge visible; manual bar, bottom notice, and heatmap selector cleared
+        // Top badge visible; manual bar, bottom notice, spectral badge, and heatmap selector cleared
         composeRule.onNodeWithTag("topbar_basic_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_spectral_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("spectral_overdrive_hud_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("global_top_manual_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("global_bottom_method_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("canvas_heatmap_mode_bar").assertDoesNotExist()
@@ -1978,6 +1988,9 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_tab_wacom_eng").assertDoesNotExist()
         composeRule.onNodeWithTag("nav_tab_subsystem_hub").assertDoesNotExist()
         composeRule.onNodeWithTag("mode_pill_emr_synth_lab").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_quantum_fft_lab").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_physics_vector_lab").assertDoesNotExist()
+        composeRule.onNodeWithTag("mode_pill_parallax_optics_lab").assertDoesNotExist()
         composeRule.onNodeWithTag("mode_pill_micro_100_suite").assertDoesNotExist()
         composeRule.onNodeWithTag("mode_pill_ipad_pencil_pro_lab").assertDoesNotExist()
         composeRule.onNodeWithTag("mode_pill_screen_protector_test").assertDoesNotExist()
@@ -1993,7 +2006,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithText("0 / 5 TESTED").assertIsDisplayed()
         composeRule.onNodeWithTag("status_wacom_subsystem_strip").assertDoesNotExist()
 
-        // Tests tab shows only 5 core tests and hides 100 Micro / iPad Pro launchers
+        // Tests tab shows only 5 core tests and hides 100 Micro / iPad Pro / FFT / 36 launchers
         composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("5-Test Essential Suite").assertIsDisplayed()
@@ -2003,10 +2016,12 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("suite_card_burst_test"))
         composeRule.onNodeWithTag("suite_card_burst_test").assertIsDisplayed()
         composeRule.onNodeWithTag("suite_card_screen_protector_test").assertDoesNotExist()
+        composeRule.onNodeWithTag("suite_card_fft_spectrum_test").assertDoesNotExist()
         composeRule.onNodeWithTag("suite_open_micro_100_button").assertDoesNotExist()
         composeRule.onNodeWithTag("suite_open_ipad_pro_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("suite_open_fft_lab_button").assertDoesNotExist()
 
-        // Turning Basic Mode OFF restores full 30-test suite and engineering tabs
+        // Turning Basic Mode OFF restores full 36-test suite and engineering tabs
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("basic_mode_switch").performScrollTo().performClick()
@@ -2016,9 +2031,472 @@ class ExampleRobolectricTest {
 
         org.junit.Assert.assertFalse(vm.basicModeEnabled.value)
         composeRule.onNodeWithTag("tests_arena_screen")
-            .performScrollToNode(androidx.compose.ui.test.hasText("30-Test Diagnostic Suite"))
-        composeRule.onNodeWithText("30-Test Diagnostic Suite").assertIsDisplayed()
+            .performScrollToNode(androidx.compose.ui.test.hasText("36-Test Diagnostic Suite"))
+        composeRule.onNodeWithText("36-Test Diagnostic Suite").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_wacom_eng").assertExists()
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun note8ComplexModeLayoutFitsWithoutClippingOrCanvasCollapse() {
+        val vm = composeRule.activity.viewModel
+
+        // Reproduce Note 8 + Complex Mode + live S Pen HOVER sample on 360dp Galaxy Note 8 viewport
+        composeRule.runOnUiThread {
+            vm.setNote8Mode(true)
+            vm.setComplexTesting(true)
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 180f
+                    y = 260f
+                    pressure = 0f
+                    setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.35f)
+                }
+            )
+            val hoverEv = android.view.MotionEvent.obtain(
+                now, now, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            vm.onMotionEvent(hoverEv, recordStrokeOnCanvas = false)
+            hoverEv.recycle()
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        // TopBar badges must fit cleanly on Note 8 360dp
+        composeRule.onNodeWithTag("topbar_complex_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("Note 8").assertIsDisplayed()
+
+        // Canvas HUD must NOT bloat vertically or crush the digitizer canvas
+        composeRule.onNodeWithTag("canvas_complex_badge").assertIsDisplayed()
+        val matrixBounds = composeRule.onNodeWithTag("canvas_mode_telemetry_matrix")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val canvasBounds = composeRule.onNodeWithTag("precision_canvas_surface")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        org.junit.Assert.assertTrue(
+            "Precision digitizer canvas must stay large on Note 8 Complex Mode (height=${canvasBounds.height})",
+            canvasBounds.height >= 200f
+        )
+        org.junit.Assert.assertTrue(
+            "Digitizer canvas must sit below HUD telemetry matrix",
+            canvasBounds.top >= matrixBounds.bottom - 1f
+        )
+
+        // Side rail, bottom action buttons, and engineer telemetry strip must all be visible inside bounds
+        composeRule.onNodeWithTag("canvas_side_instrument_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_engineer_telemetry_strip").assertIsDisplayed()
+
+        val clearBounds = composeRule.onNodeWithTag("clear_canvas_button")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val saveBounds = composeRule.onNodeWithTag("quick_save_button")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val recBounds = composeRule.onNodeWithTag("record_toggle_button")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        org.junit.Assert.assertTrue(
+            "Clear, Save, and Rec buttons must fit side-by-side within 360dp width",
+            clearBounds.right <= saveBounds.left + 2f &&
+                saveBounds.right <= recBounds.left + 2f &&
+                recBounds.right <= rootBounds.right + 2f
+        )
+
+        // All bottom nav tabs remain visible without overflow
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_tests_arena").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").assertIsDisplayed()
+
+        // Also check other Complex tabs render cleanly on 360dp Note 8
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_latency_pad").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("emf_waveform_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_submode_pressure_4096").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_4096_oscilloscope").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("button_validation_pad").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun quantumFftPhysicsInkAndParallaxOpticsLabsWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Quantum DSP & FFT Lab
+        composeRule.onNodeWithTag("mode_pill_quantum_fft_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quantum_fft_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("fft_spectrum_canvas").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("fft_poincare_canvas").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("fft_channel_nib_velocity").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.model.FftChannelMode.NIB_VELOCITY,
+            vm.quantumFftState.value.channelMode
+        )
+
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            for (step in 0..8) {
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 40f + step * 28f
+                        y = 80f + (step % 3) * 24f
+                        pressure = 0.2f + (step % 4) * 0.2f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now,
+                    now + step * 8L,
+                    if (step == 0) android.view.MotionEvent.ACTION_DOWN else android.view.MotionEvent.ACTION_MOVE,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordQuantumFftMotionEvent(ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue("FFT window must populate samples", vm.quantumFftState.value.sampleWindowCount >= 8)
+        org.junit.Assert.assertTrue("SNR must be computed", vm.quantumFftState.value.snrDb > 0f)
+        org.junit.Assert.assertTrue("Poincaré points must populate", vm.quantumFftState.value.poincarePoints.isNotEmpty())
+
+        composeRule.onNodeWithTag("fft_reset_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, vm.quantumFftState.value.sampleWindowCount)
+
+        // 2. Chromatic Physics Ink Lab
+        composeRule.onNodeWithTag("mode_pill_physics_vector_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("physics_vector_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("physics_shader_force_newtons").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.model.PhysicsInkShader.FORCE_NEWTONS,
+            vm.physicsVectorState.value.shader
+        )
+
+        composeRule.onNodeWithTag("physics_ink_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(30f, 50f),
+                end = Offset(width - 30f, height - 40f),
+                durationMillis = 90
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue("Physics Ink must accumulate impulse", vm.physicsVectorState.value.totalCumulativeImpulse > 0f)
+        org.junit.Assert.assertTrue("Physics Ink must generate colored segments", vm.physicsVectorState.value.segments.isNotEmpty())
+
+        composeRule.onNodeWithTag("physics_vector_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertFalse(vm.physicsVectorState.value.showVectorOverlay)
+
+        // 3. 3D Gimbal & Snell Optics Lab
+        composeRule.onNodeWithTag("mode_pill_parallax_optics_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parallax_optics_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("parallax_glass_1_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1.2f, vm.parallaxOpticsState.value.glassThicknessMm, 0.05f)
+
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            listOf(0.2f, 1.4f, 2.8f, 4.2f).forEachIndexed { idx, orientRad ->
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 160f
+                        y = 140f
+                        pressure = 0.5f
+                        setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.72f)
+                        setAxisValue(android.view.MotionEvent.AXIS_ORIENTATION, orientRad)
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + idx * 10L, android.view.MotionEvent.ACTION_MOVE,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordParallaxOpticsMotionEvent(ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue("3D Gimbal must measure non-zero optical parallax", vm.parallaxOpticsState.value.maxParallaxPx > 1f)
+        org.junit.Assert.assertTrue("24-sector rose must lock multiple sectors", vm.parallaxOpticsState.value.sectors24Hit.size >= 3)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+    fun spectralOverdriveAnd36TestsSuiteWork() {
+        val vm = composeRule.activity.viewModel
+
+        // Enable Spectral Overdrive in Settings
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("spectral_overdrive_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertTrue(vm.spectralOverdriveEnabled.value)
+        composeRule.onNodeWithTag("topbar_spectral_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("spectral_overdrive_hud_strip").assertIsDisplayed()
+
+        // Verify Sensors tab also renders Spectral Overdrive strip
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("spectral_overdrive_hud_strip").performScrollTo().assertIsDisplayed()
+
+        // Navigate to 36-Test Diagnostic Suite and run Tests #31 & #36
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("36-Test Diagnostic Suite").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_card_fft_spectrum_test"))
+        composeRule.onNodeWithTag("suite_card_fft_spectrum_test").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_fft_spectrum_test").assertIsDisplayed()
+        composeRule.onNodeWithTag("suite_test_pad").performScrollTo().performTouchInput {
+            swipe(start = Offset(20f, 60f), end = Offset(width - 20f, 60f), durationMillis = 80)
+        }
+        composeRule.waitForIdle()
+        val fftProg = vm.suiteTestsProgress.value[LabWorkspaceMode.FFT_SPECTRUM_TEST]
+        org.junit.Assert.assertTrue("Test #31 FFT Spectrum must record samples", (fftProg?.sampleCount ?: 0) > 0)
+
+        composeRule.onNodeWithTag("mode_pill_emr_harmonic_drift_test").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("suite_test_screen_emr_harmonic_drift_test").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+    fun fiveCoreModesEnhancedFeaturesWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Canvas: switch to 4x Mirror FX, swipe digitizer, verify 4x mirrored stroke segments & caliper
+        composeRule.onNodeWithTag("canvas_brush_fx_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_brush_fx_symmetry_4x").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.model.CanvasBrushFx.SYMMETRY_4X,
+            vm.canvasBrushFx.value
+        )
+
+        composeRule.onNodeWithTag("precision_canvas_surface").performTouchInput {
+            swipe(
+                start = Offset(centerX - 40f, centerY - 25f),
+                end = Offset(centerX + 40f, centerY + 25f),
+                durationMillis = 90
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "4x Mirror brush must emit multiple mirrored segments",
+            vm.strokeSegments.value.size >= 4
+        )
+        org.junit.Assert.assertTrue(
+            "Vernier caliper must measure positive stroke path length",
+            vm.canvasCaliperStats.value.totalStrokeLengthPx > 0f
+        )
+        composeRule.onNodeWithTag("canvas_caliper_badge").assertIsDisplayed()
+
+        // 2. Hover: navigate to Hover & Touch Delay Lab, verify quick strip & Z-dome card
+        composeRule.onNodeWithTag("nav_tab_hover_latency").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hover_z_quick_strip").assertIsDisplayed()
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 190f
+                    y = 190f
+                    pressure = 0f
+                    setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.22f)
+                    setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.30f)
+                }
+            )
+            val hoverEv = android.view.MotionEvent.obtain(
+                now, now, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            vm.onMotionEvent(hoverEv, recordStrokeOnCanvas = false)
+            hoverEv.recycle()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Hover lab metrics must record hover dwell sample",
+            vm.hoverLabMetrics.value.hoverDwellCount > 0
+        )
+        composeRule.onNodeWithTag("hover_z_dome_card").performScrollTo().assertIsDisplayed()
+
+        // 3. Sensors: verify DSP quick-peek strip above fold then switch to DSP & Phase (HARMONIC_FFT)
+        composeRule.onNodeWithTag("nav_tab_oscilloscope").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_dsp_quick_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_submode_harmonic_fft").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sensors_fft_probe_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(20f, 30f),
+                end = Offset(width - 20f, height - 30f),
+                durationMillis = 90
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Sensors DSP & Phase pad must populate FFT window",
+            vm.quantumFftState.value.sampleWindowCount > 0
+        )
+        composeRule.onNodeWithTag("sensors_fft_spectrum_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sensors_poincare_card").performScrollTo().assertIsDisplayed()
+
+        // 4. Arcade: test Hover Defuse & Tilt Slalom modes
+        composeRule.onNodeWithTag("nav_tab_pen_arcade").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("arcade_submode_hover_defuse").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            repeat(5) { idx ->
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 200f
+                        y = 140f
+                        pressure = 0f
+                        setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.25f)
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + idx * 15L, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordArcadeMotionEvent(400f, 280f, ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Hover Defuse must advance defuse progress or defuse core",
+            vm.penArcadeState.value.hoverDefusePct > 0 || vm.penArcadeState.value.coresDefused > 0
+        )
+
+        composeRule.onNodeWithTag("arcade_submode_tilt_slalom").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val targetX = vm.penArcadeState.value.targetNormX * 400f
+            val targetY = vm.penArcadeState.value.targetNormY * 280f
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = targetX
+                    y = targetY
+                    pressure = 0.5f
+                    setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.45f)
+                }
+            )
+            val ev = android.view.MotionEvent.obtain(
+                now, now, android.view.MotionEvent.ACTION_DOWN,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            vm.recordArcadeMotionEvent(400f, 280f, ev)
+            ev.recycle()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Tilt Slalom must pass gate when struck with tilt",
+            vm.penArcadeState.value.slalomGatesPassed >= 1
+        )
+
+        // 5. Air/BT: swipe Air Gesture Trainer pad and click HID ping button
+        composeRule.onNodeWithTag("nav_tab_air_bluetooth").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_bt_gesture_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("air_bt_gesture_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(40f, height / 2f),
+                end = Offset(width - 40f, height / 2f),
+                durationMillis = 100
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Air Gesture Trainer must recognize directional swipe",
+            vm.airGestureVectorState.value.validatedDirs.isNotEmpty()
+        )
+        composeRule.onNodeWithTag("air_bt_hid_ping_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "HID ping probe must increment hidPingCount",
+            vm.airGestureVectorState.value.hidPingCount >= 1
+        )
+
+        // 6. Data Logs: verify Live Telemetry Staging Buffer & Save Live Buffer studio
+        composeRule.onNodeWithTag("nav_tab_data_logs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("logs_live_buffer_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("logs_save_snapshot_button").assertIsDisplayed()
+    }
 }
+
 

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.spenlab.qxwrmz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 37
-    versionName = "3.7"
+    versionCode = 39
+    versionName = "3.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -98,7 +98,8 @@ fun ModeTelemetryMatrixRow(
     cells: List<CockpitCellData>,
     accentColor: Color,
     shape: Shape,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -112,14 +113,17 @@ fun ModeTelemetryMatrixRow(
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 4.dp else 5.dp,
+                        vertical = if (compact) 1.dp else 2.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     Text(
                         text = cell.label,
                         style = MonoMetricStyle.copy(
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
+                            fontSize = if (compact) 7.5.sp else 8.sp,
+                            lineHeight = if (compact) 9.sp else 10.sp,
                             fontWeight = FontWeight.Bold,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -130,8 +134,8 @@ fun ModeTelemetryMatrixRow(
                     Text(
                         text = cell.value,
                         style = MonoMetricStyle.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = if (compact) 9.sp else 10.sp,
+                            lineHeight = if (compact) 10.5.sp else 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -169,7 +173,7 @@ fun CanvasSideInstrumentRail(
     val panelShape = if (superComplexModeEnabled || haymanModeEnabled) RoundedCornerShape(4.dp) else RoundedCornerShape(6.dp)
 
     Surface(
-        modifier = modifier.width(76.dp).fillMaxHeight(),
+        modifier = modifier.width(66.dp).fillMaxHeight(),
         shape = panelShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.72f))
@@ -177,7 +181,7 @@ fun CanvasSideInstrumentRail(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 5.dp, vertical = 2.dp)
         ) {
             val showTiltDial = maxHeight >= 145.dp
             val showSecondaryFooter = maxHeight >= 90.dp
@@ -194,18 +198,20 @@ fun CanvasSideInstrumentRail(
                         color = accentColor.copy(alpha = 0.2f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                    Text(
-                        text = when {
-                            haymanModeEnabled -> "HAYMAN"
-                            superComplexModeEnabled -> "HYPER"
-                            else -> "BENCH"
-                        },
-                        style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                        maxLines = 1
-                    )
-                }
+                        Text(
+                            text = when {
+                                haymanModeEnabled -> "HAYMAN"
+                                superComplexModeEnabled -> "HYPER"
+                                else -> "BENCH"
+                            },
+                            style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 // Dual vertical telemetry meters: Pressure (Left) + EMF/Velocity (Right)
@@ -426,11 +432,15 @@ fun LatencyWaveformCanvasCard(
                 Text(
                     text = if (superComplexModeEnabled) "HYPER-CHRONO LATENCY & VSYNC SCOPE" else "LIVE LATENCY & VSYNC WAVEFORM",
                     style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-                    color = accent
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 StatusBadge(
                     text = String.format(Locale.US, "Budget %.1fms", latencyMetrics.frameBudgetMs),
-                    color = latColor
+                    color = latColor,
+                    compact = true
                 )
             }
 
@@ -550,11 +560,15 @@ fun AirBtHorizonAndSignalMatrix(
                 Text(
                     text = if (superComplexModeEnabled) "6-AXIS AIR ATTITUDE HORIZON & HID MATRIX" else "IMU ATTITUDE HORIZON & HID SIGNALS",
                     style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-                    color = borderAccent
+                    color = borderAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
                 StatusBadge(
                     text = if (emfSnapshot.emrCoilLocked) "EMR LOCK" else "IDLE",
-                    color = if (emfSnapshot.emrCoilLocked) rollColor else horizonColor
+                    color = if (emfSnapshot.emrCoilLocked) rollColor else horizonColor,
+                    compact = true
                 )
             }
 
@@ -686,9 +700,12 @@ fun DataLogsComparisonChartCard(
                 Text(
                     text = if (superComplexModeEnabled) "HYPER BENCHMARK MATRIX (LATENCY vs HZ)" else "SESSION LATENCY & HZ BENCHMARK",
                     style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-                    color = accent
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
-                StatusBadge(text = "${sessions.size} runs", color = hzColor)
+                StatusBadge(text = "${sessions.size} runs", color = hzColor, compact = true)
             }
 
             if (recent.isEmpty()) {
@@ -798,9 +815,12 @@ fun CalibrationAuditCard(
                 Text(
                     text = "PRO CALIBRATION & LINEARITY AUDIT",
                     style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-                    color = accent
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                 )
-                StatusBadge(text = calibrationState.calibrationGrade, color = accent)
+                StatusBadge(text = calibrationState.calibrationGrade, color = accent, compact = true)
             }
 
             ModeTelemetryMatrixRow(

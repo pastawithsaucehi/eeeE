@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,8 @@ import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -48,7 +52,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,13 +68,16 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.data.model.BluetoothSPenStatus
 import com.example.data.model.EmfTelemetrySnapshot
@@ -166,42 +176,154 @@ fun NextLevelDiagnosticScreen(
         else -> 1
     }
 
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
+    var manualExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(12.dp)
             .testTag("next_level_diagnostic_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Next-Level Diagnostic Lab",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = "12-Test Hyper-Complex Hardware Lab • kHz RF Waterfall, BT RSSI, 4096 Hysteresis, Smoothness/Jerk, Magnet ΔµT & ASIC Bank",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            StatusBadge(
-                text = "SUITE $testsPassed/12",
-                color = if (testsPassed == 12) secondary else tertiary
-            )
-        }
-
-        // 2. Top Field Manual Card inside Next-Level Diagnostic Lab
+        // 1. Next-Level Cyber Command Console Header + 12-Test Progress Radar Gauge
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, primary.copy(alpha = 0.65f)),
+            border = BorderStroke(1.5.dp, primary.copy(alpha = 0.8f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("next_level_hero_console")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                primary.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.surface,
+                                VioletTilt.copy(alpha = 0.12f)
+                            )
+                        )
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Circular 12-Test Progress Gauge
+                    Box(
+                        modifier = Modifier.size(56.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeW = 5.dp.toPx()
+                            drawArc(
+                                color = outline.copy(alpha = 0.25f),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokeW)
+                            )
+                            drawArc(
+                                color = if (testsPassed == 12) secondary else VioletTilt,
+                                startAngle = -90f,
+                                sweepAngle = (testsPassed / 12f) * 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            )
+                        }
+                        Text(
+                            text = "$testsPassed/12",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
+                            color = if (testsPassed == 12) secondary else primary
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Next-Level Diagnostic Lab",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "%.3f kHz • %d/4096 • EMF Δ%.1f µT • BT %s",
+                                state.currentReportKhz,
+                                currentSample.pressureLevel4096,
+                                emfSnapshot.deltaUt,
+                                rssiVal?.let { "${it}dBm" } ?: "${btSignalBars}/4"
+                            ),
+                            style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = VioletTilt,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Quick-Jump Module Deck
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "arena" to "Pad & 12-Suite",
+                        "metrics" to "Live Stats",
+                        "khz" to "kHz RF",
+                        "bt" to "BT RSSI",
+                        "wave" to "4-Ch Scope",
+                        "asic" to "ASIC Hex"
+                    ).forEach { (key, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, primary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    sectionOffsets[key]?.let { targetY ->
+                                        coroutineScope.launch { scrollState.animateScrollTo(targetY) }
+                                    }
+                                }
+                                .testTag("next_level_jump_$key")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Compact Collapsible Field Manual Card (keeps Arena immediately visible at the top)
+        Surface(
+            onClick = { manualExpanded = !manualExpanded },
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, primary.copy(alpha = 0.5f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("next_level_manual_card")
@@ -209,49 +331,56 @@ fun NextLevelDiagnosticScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                primary.copy(alpha = 0.14f),
-                                VioletTilt.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-                    .padding(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = "Next-Level Manual",
+                            tint = primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "12-Test Field Guide (4 Phases)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = primary
+                        )
+                    }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = "Next-Level Manual",
+                        imageVector = if (manualExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (manualExpanded) "Collapse guide" else "Expand guide",
                         tint = primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "How to Use Next-Level Diagnostic Mode (12 Tests)",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = primary
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = "1–3. Contacting, Hovering & Writing: Hold nib 2–14mm above pad, touch gently, then write curves to verify force, Z-lock & smoothness.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "4–6. 4096 Force, 360° Tilt & Dead-Zone: Sweep Feather→Heavy force, tilt across all 4 quadrants, and trace edges/corners across the 24-cell grid.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "7–8. Button IRQ, Palm Iso, kHz & BT RSSI: Press barrel button while hovering, test stylus vs finger isolation, and inspect ASIC Hex & BLE RSSI.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "9–12. Smoothness, Magnet Flux, Screen Guard & Note Parallax: Draw flowing loops, check folio ΔµT flux, test glass attenuation, and sweep corners.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                if (manualExpanded) {
+                    Text(
+                        text = "1–3. Contacting, Hovering & Writing: Hold nib 2–14mm above pad, touch gently, then write curves to verify force, Z-lock & smoothness.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "4–6. 4096 Force, 360° Tilt & Dead-Zone: Sweep Feather→Heavy force, tilt across all 4 quadrants, and trace edges/corners across the 24-cell grid.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "7–8. Button IRQ, Palm Iso, kHz & BT RSSI: Press barrel button while hovering, test stylus vs finger isolation, and inspect ASIC Hex & BLE RSSI.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "9–12. Smoothness, Magnet Flux, Screen Guard & Note Parallax: Draw flowing loops, check folio ΔµT flux, test glass attenuation, and sweep corners.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
 
@@ -259,9 +388,10 @@ fun NextLevelDiagnosticScreen(
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, outline.copy(alpha = 0.7f)),
+            border = BorderStroke(1.3.dp, secondary.copy(alpha = 0.72f)),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["arena"] = it.positionInParent().y.toInt() }
                 .testTag("next_level_arena_card")
         ) {
             Column(
@@ -380,7 +510,23 @@ fun NextLevelDiagnosticScreen(
                             }
                         }
 
-                        // Hover or live contact reticle
+                        // Concentric sonar targeting reticle & corner calibration brackets
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        listOf(0.18f, 0.34f).forEach { frac ->
+                            drawCircle(
+                                color = primary.copy(alpha = 0.16f),
+                                radius = size.minDimension * frac,
+                                center = center,
+                                style = Stroke(width = 1.2f, pathEffect = ruleDash)
+                            )
+                        }
+                        val br = 16.dp.toPx()
+                        drawLine(secondary.copy(alpha = 0.75f), Offset(6f, 6f), Offset(6f + br, 6f), 2.dp.toPx())
+                        drawLine(secondary.copy(alpha = 0.75f), Offset(6f, 6f), Offset(6f, 6f + br), 2.dp.toPx())
+                        drawLine(secondary.copy(alpha = 0.75f), Offset(size.width - 6f, size.height - 6f), Offset(size.width - 6f - br, size.height - 6f), 2.dp.toPx())
+                        drawLine(secondary.copy(alpha = 0.75f), Offset(size.width - 6f, size.height - 6f), Offset(size.width - 6f, size.height - 6f - br), 2.dp.toPx())
+
+                        // Hover or live contact reticle + Tilt Azimuth Vector Needle
                         if (currentSample.isHovering || currentSample.isContact) {
                             val cx = currentSample.x.coerceIn(0f, size.width)
                             val cy = currentSample.y.coerceIn(0f, size.height)
@@ -395,6 +541,20 @@ fun NextLevelDiagnosticScreen(
                                 center = Offset(cx, cy),
                                 style = Stroke(width = 2.4f)
                             )
+                            if (currentSample.tiltDeg > 2f) {
+                                val rad = Math.toRadians((currentSample.orientationDeg - 90f).toDouble())
+                                val vLen = (18f + currentSample.tiltDeg * 0.55f).dp.toPx()
+                                drawLine(
+                                    color = VioletTilt,
+                                    start = Offset(cx, cy),
+                                    end = Offset(
+                                        cx + kotlin.math.cos(rad).toFloat() * vLen,
+                                        cy + kotlin.math.sin(rad).toFloat() * vLen
+                                    ),
+                                    strokeWidth = 2.2.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
                             drawCircle(
                                 color = if (currentSample.isHovering) primary else secondary,
                                 radius = 4f,
@@ -469,6 +629,7 @@ fun NextLevelDiagnosticScreen(
             border = BorderStroke(1.dp, outline),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["metrics"] = it.positionInParent().y.toInt() }
                 .testTag("next_level_measurements_card")
         ) {
             Column(
@@ -536,6 +697,7 @@ fun NextLevelDiagnosticScreen(
             border = BorderStroke(1.2.dp, primary.copy(alpha = 0.6f)),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["khz"] = it.positionInParent().y.toInt() }
                 .testTag("next_level_khz_card")
         ) {
             Column(
@@ -635,6 +797,7 @@ fun NextLevelDiagnosticScreen(
             border = BorderStroke(1.2.dp, tertiary.copy(alpha = 0.6f)),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["bt"] = it.positionInParent().y.toInt() }
                 .testTag("next_level_bt_signal_card")
         ) {
             Column(
@@ -834,6 +997,7 @@ fun NextLevelDiagnosticScreen(
             border = BorderStroke(1.dp, outline),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["wave"] = it.positionInParent().y.toInt() }
                 .testTag("next_level_waveform_chart")
         ) {
             Column(
@@ -912,13 +1076,19 @@ fun NextLevelDiagnosticScreen(
             onMarkGridCell = onMarkGridCell
         )
 
-        NextLevelAsicHexAndCovarianceCard(
-            state = state,
-            currentSample = currentSample,
-            emfSnapshot = emfSnapshot,
-            rawMotionPacket = rawMotionPacket,
-            onToggleHexFreeze = onToggleHexFreeze
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { sectionOffsets["asic"] = it.positionInParent().y.toInt() }
+        ) {
+            NextLevelAsicHexAndCovarianceCard(
+                state = state,
+                currentSample = currentSample,
+                emfSnapshot = emfSnapshot,
+                rawMotionPacket = rawMotionPacket,
+                onToggleHexFreeze = onToggleHexFreeze
+            )
+        }
 
         NextLevelDtHistogramCard(
             state = state,

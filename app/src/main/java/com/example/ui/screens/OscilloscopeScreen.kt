@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,20 +40,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EmfTelemetrySnapshot
+import com.example.data.model.FftChannelMode
 import com.example.data.model.GyroSamplePoint
 import com.example.data.model.HaymanTelemetryState
 import com.example.data.model.ImuMotionSnapshot
 import com.example.data.model.LatencyMetrics
 import com.example.data.model.NoteDeviceProfile
 import com.example.data.model.PressureAnalysisStats
+import com.example.data.model.QuantumFftLabState
 import com.example.data.model.RawMotionPacket
 import com.example.data.model.SensorsSubMode
 import com.example.data.model.StylusAxisCapability
 import com.example.data.model.StylusTelemetrySample
 import com.example.data.model.SuperComplexTelemetryState
 import com.example.data.model.UiLayoutStyle
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CalibrationTelemetryState
 import com.example.ui.components.AxisCapabilitiesCard
@@ -118,6 +130,12 @@ fun OscilloscopeScreen(
     onToggleHaymanMode: (Boolean) -> Unit,
     onCalibrateEmf: () -> Unit,
     onOpenSettings: () -> Unit,
+    spectralOverdriveEnabled: Boolean = false,
+    quantumFftState: QuantumFftLabState = QuantumFftLabState(),
+    basicModeEnabled: Boolean = false,
+    onSelectFftChannel: (FftChannelMode) -> Unit = {},
+    onFftProbeMotionEvent: (MotionEvent) -> Unit = {},
+    onResetFft: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showPressure by remember { mutableStateOf(true) }
@@ -153,17 +171,22 @@ fun OscilloscopeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
                     text = "Real-Time Sensor Oscilloscope",
-                    style = if (isAdvancedMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                    style = if (isAdvancedMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (!compactHud && !isAdvancedMode) {
                     Text(
-                        text = if (sensorsSubMode == SensorsSubMode.COMPLEX_DIAGNOSTICS) {
-                            "Complex testing: 3-axis EMF & EMR coil search, Air Actions Gyroscope IMU & raw packet dump."
-                        } else {
-                            "Live pressure curve, tilt, latency & 4,096-level quantization analysis."
+                        text = when (sensorsSubMode) {
+                            SensorsSubMode.COMPLEX_DIAGNOSTICS ->
+                                "Complex testing: 3-axis EMF & EMR coil search, Air Actions Gyroscope IMU & raw packet dump."
+                            SensorsSubMode.HARMONIC_FFT ->
+                                "Live 32-point DFT frequency spectrum, SNR, ADC ENOB & Poincaré Δt jitter phase space."
+                            SensorsSubMode.PRESSURE_4096 ->
+                                "Live pressure curve, tilt, latency & 4,096-level quantization analysis."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -173,38 +196,74 @@ fun OscilloscopeScreen(
             if (haymanModeEnabled) {
                 StatusBadge(
                     text = if (haymanState.legacyAndroid8To11Mode) "HAYMAN 8–11" else "HAYMAN",
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    compact = isAdvancedMode
                 )
             } else if (superComplexModeEnabled) {
-                StatusBadge(text = "SUPER LAB", color = MaterialTheme.colorScheme.tertiary)
+                StatusBadge(text = "SUPER LAB", color = MaterialTheme.colorScheme.tertiary, compact = isAdvancedMode)
             } else if (calibrationModeEnabled) {
-                StatusBadge(text = "CAL PRO", color = VioletTilt)
+                StatusBadge(text = "CAL PRO", color = VioletTilt, compact = isAdvancedMode)
             } else if (complexTestingEnabled) {
-                StatusBadge(text = "COMPLEX LAB", color = MaterialTheme.colorScheme.secondary)
+                StatusBadge(text = "COMPLEX LAB", color = MaterialTheme.colorScheme.secondary, compact = isAdvancedMode)
             }
         }
 
-        // Sub-mode switcher: 0–4096 & Charts | Complex Lab
+        // High-contrast Segmented Telemetry Sub-Mode Switcher
+        val visibleSubModes = if (basicModeEnabled) {
+            listOf(SensorsSubMode.PRESSURE_4096)
+        } else {
+            SensorsSubMode.entries
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SensorsSubMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = sensorsSubMode == mode,
+            visibleSubModes.forEach { mode ->
+                val selected = sensorsSubMode == mode
+                val chipAccent = when (mode) {
+                    SensorsSubMode.PRESSURE_4096 -> MaterialTheme.colorScheme.primary
+                    SensorsSubMode.HARMONIC_FFT -> VioletTilt
+                    SensorsSubMode.COMPLEX_DIAGNOSTICS -> MaterialTheme.colorScheme.tertiary
+                }
+                val shortLabel = when (mode) {
+                    SensorsSubMode.PRESSURE_4096 -> "0–4096"
+                    SensorsSubMode.HARMONIC_FFT -> "DSP & Phase"
+                    SensorsSubMode.COMPLEX_DIAGNOSTICS -> "Complex Lab"
+                }
+                Surface(
                     onClick = { onSelectSensorsSubMode(mode) },
-                    shape = if (isAdvancedMode) RoundedCornerShape(4.dp) else RoundedCornerShape(10.dp),
+                    shape = if (isAdvancedMode) RoundedCornerShape(6.dp) else RoundedCornerShape(10.dp),
+                    color = if (selected) chipAccent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = if (selected) 1.6.dp else 1.dp,
+                        color = if (selected) chipAccent else chipAccent.copy(alpha = 0.42f)
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("sensors_submode_${mode.name.lowercase()}"),
-                    label = {
+                        .height(36.dp)
+                        .testTag("sensors_submode_${mode.name.lowercase()}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                         Text(
-                            text = mode.label,
-                            maxLines = 1
+                            text = shortLabel,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            color = if (selected) chipAccent else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                )
+                }
             }
+        }
+
+        if (spectralOverdriveEnabled) {
+            SpectralOverdriveSparklineStrip(
+                state = quantumFftState,
+                compact = isAdvancedMode
+            )
         }
 
         if (sensorsSubMode == SensorsSubMode.PRESSURE_4096) {
@@ -248,6 +307,213 @@ fun OscilloscopeScreen(
                     modifier = Modifier.testTag("calibration_audit_card")
                 )
             }
+        }
+
+        if (sensorsSubMode == SensorsSubMode.HARMONIC_FFT) {
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val secondaryColor = MaterialTheme.colorScheme.secondary
+            val tertiaryColor = MaterialTheme.colorScheme.tertiary
+            val outlineColor = MaterialTheme.colorScheme.outline
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FftChannelMode.entries.forEach { ch ->
+                    val selected = quantumFftState.channelMode == ch
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) VioletTilt.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (selected) 1.4.dp else 1.dp,
+                            color = if (selected) VioletTilt else outlineColor.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectFftChannel(ch) }
+                            .testTag("sensors_fft_channel_${ch.name.lowercase()}")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Text(
+                                text = ch.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) VioletTilt else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp),
+                shape = panelShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.3.dp, VioletTilt.copy(alpha = 0.72f))
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Harmonic DSP & Phase Probe Pad",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = VioletTilt
+                        )
+                        Text(
+                            text = quantumFftState.statusBanner,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    RawStylusCaptureOverlay(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("sensors_fft_probe_pad"),
+                        onMotionEvent = { ev ->
+                            onMotionEvent(ev)
+                            onFftProbeMotionEvent(ev)
+                        }
+                    )
+                }
+            }
+
+            ModeTelemetryMatrixRow(
+                cells = listOf(
+                    CockpitCellData("PEAK HZ", String.format(Locale.US, "%.1f Hz", quantumFftState.dominantFreqHz), primaryColor),
+                    CockpitCellData("SNR", String.format(Locale.US, "%.1f dB", quantumFftState.snrDb), secondaryColor),
+                    CockpitCellData("ENOB", String.format(Locale.US, "%.1f bit", quantumFftState.adcEnobBits), VioletTilt),
+                    CockpitCellData("THD", String.format(Locale.US, "%.1f%%", quantumFftState.thdPct), tertiaryColor)
+                ),
+                accentColor = VioletTilt,
+                shape = panelShape
+            )
+
+            Surface(
+                shape = panelShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sensors_fft_spectrum_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("16-Bin DFT Harmonic Spectrum", style = MaterialTheme.typography.titleSmall)
+                        StatusBadge(text = "WIN ${quantumFftState.sampleWindowCount}/32", color = VioletTilt, compact = true)
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                    ) {
+                        val bins = quantumFftState.spectrumBins.ifEmpty { List(16) { 0.05f } }
+                        val count = bins.size.coerceAtLeast(1)
+                        val gap = 4.dp.toPx()
+                        val barW = ((size.width - gap * (count - 1)) / count.toFloat()).coerceAtLeast(2f)
+                        bins.forEachIndexed { idx, v ->
+                            val norm = v.coerceIn(0.04f, 1f)
+                            val bh = size.height * norm
+                            val col = when {
+                                idx < 5 -> primaryColor
+                                idx < 11 -> secondaryColor
+                                else -> tertiaryColor
+                            }
+                            drawRoundRect(
+                                color = col.copy(alpha = 0.88f),
+                                topLeft = Offset(idx * (barW + gap), size.height - bh),
+                                size = Size(barW, bh),
+                                cornerRadius = CornerRadius(4f, 4f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = panelShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, primaryColor.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sensors_poincare_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Poincaré Δt Phase Dispersion", style = MaterialTheme.typography.titleSmall)
+                        StatusBadge(
+                            text = String.format(Locale.US, "TIGHT %.0f%%", quantumFftState.poincareTightnessPct),
+                            color = secondaryColor,
+                            compact = true
+                        )
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(106.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        drawLine(
+                            color = outlineColor.copy(alpha = 0.25f),
+                            start = Offset(0f, h),
+                            end = Offset(w, 0f),
+                            strokeWidth = 1.2f
+                        )
+                        quantumFftState.poincarePoints.forEach { pt ->
+                            val px = (pt.dtPrevMs / 35f).coerceIn(0f, 1f) * w
+                            val py = h - (pt.dtNextMs / 35f).coerceIn(0f, 1f) * h
+                            drawCircle(
+                                color = if (pt.isOutlier) tertiaryColor else secondaryColor,
+                                radius = if (pt.isOutlier) 4.5.dp.toPx() else 3.dp.toPx(),
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onResetFft,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sensors_fft_reset_button")
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Reset DSP analyzer", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Reset DSP Spectrum & Phase")
+            }
+            return@Column
         }
 
         if (sensorsSubMode == SensorsSubMode.COMPLEX_DIAGNOSTICS) {
@@ -294,6 +560,8 @@ fun OscilloscopeScreen(
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = if (haymanModeEnabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
@@ -302,7 +570,11 @@ fun OscilloscopeScreen(
                         shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.testTag("super_complex_inline_chip"),
                         label = {
-                            Text(if (superComplexModeEnabled) "Super: ON" else "+ Super")
+                            Text(
+                                text = if (superComplexModeEnabled) "Super: ON" else "+ Super",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     )
                     FilterChip(
@@ -311,7 +583,11 @@ fun OscilloscopeScreen(
                         shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.testTag("hayman_inline_chip"),
                         label = {
-                            Text(if (haymanModeEnabled) "Hayman: ON" else "+ Hayman")
+                            Text(
+                                text = if (haymanModeEnabled) "Hayman: ON" else "+ Hayman",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     )
                 }
@@ -486,7 +762,7 @@ fun OscilloscopeScreen(
 
                 Surface(
                     modifier = Modifier
-                        .width(96.dp)
+                        .width(86.dp)
                         .fillMaxHeight(),
                     shape = panelShape,
                     color = MaterialTheme.colorScheme.surface,
@@ -495,7 +771,7 @@ fun OscilloscopeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(8.dp),
+                            .padding(6.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         SensorTowerCell("FORCE", "${currentSample.pressureLevel4096}", MaterialTheme.colorScheme.secondary)
@@ -521,6 +797,70 @@ fun OscilloscopeScreen(
                     .testTag("pressure_4096_oscilloscope"),
                 onMotionEvent = onMotionEvent
             )
+        }
+
+        if (sensorsSubMode == SensorsSubMode.PRESSURE_4096 && !basicModeEnabled) {
+            val secondaryColor = MaterialTheme.colorScheme.secondary
+            Surface(
+                onClick = { onSelectSensorsSubMode(SensorsSubMode.HARMONIC_FFT) },
+                shape = panelShape,
+                color = VioletTilt.copy(alpha = 0.11f),
+                border = BorderStroke(1.2.dp, VioletTilt.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sensors_dsp_quick_strip")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "DSP Spectrum • %.0f Hz | SNR %.1fdB | %.1f bit",
+                                quantumFftState.dominantFreqHz,
+                                quantumFftState.snrDb,
+                                quantumFftState.adcEnobBits
+                            ),
+                            style = MonoMetricStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+                            color = VioletTilt,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Tap to open live 16-bin DFT Spectrum & Poincaré plot",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .height(22.dp)
+                    ) {
+                        val bins = quantumFftState.spectrumBins.ifEmpty { listOf(0.2f, 0.45f, 0.8f, 0.55f, 0.3f, 0.65f, 0.35f, 0.2f) }
+                        val barCount = bins.size.coerceAtMost(10).coerceAtLeast(1)
+                        val gap = 2.dp.toPx()
+                        val bw = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+                        for (i in 0 until barCount) {
+                            val norm = bins[i].coerceIn(0.12f, 1f)
+                            val bh = size.height * norm
+                            drawRoundRect(
+                                color = if (i % 2 == 0) VioletTilt else secondaryColor,
+                                topLeft = Offset(i * (bw + gap), size.height - bh),
+                                size = Size(bw, bh),
+                                cornerRadius = CornerRadius(2f, 2f)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Direct Sensor Test Strip right beneath oscilloscope for one-hand sweeping
@@ -663,6 +1003,7 @@ fun OscilloscopeScreen(
         ) {
             OutlinedButton(
                 onClick = onTogglePaused,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 modifier = Modifier
                     .weight(1f)
                     .testTag("oscilloscope_pause_button")
@@ -673,11 +1014,16 @@ fun OscilloscopeScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(if (oscilloscopePaused) "Resume Trace" else "Freeze Trace")
+                Text(
+                    text = if (oscilloscopePaused) "Resume Trace" else "Freeze Trace",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             OutlinedButton(
                 onClick = onResetStats,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 modifier = Modifier
                     .weight(1f)
                     .testTag("oscilloscope_reset_button")
@@ -688,7 +1034,11 @@ fun OscilloscopeScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("Reset Data")
+                Text(
+                    text = "Reset Data",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -738,10 +1088,17 @@ fun OscilloscopeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Nib Sensitivity Calibration", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Nib Sensitivity Calibration",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
                     StatusBadge(
                         text = if (pressureStats.saturationReached) "100% SATURATION OK" else "SWEEP TO MAX",
-                        color = if (pressureStats.saturationReached) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+                        color = if (pressureStats.saturationReached) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                        compact = true
                     )
                 }
                 StatKeyValueRow(
@@ -780,10 +1137,17 @@ fun OscilloscopeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Digitizer & Note 8–20 Parity", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Digitizer & Note 8–20 Parity",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
                     StatusBadge(
                         text = deviceProfile.matchedGeneration,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        compact = true
                     )
                 }
 
