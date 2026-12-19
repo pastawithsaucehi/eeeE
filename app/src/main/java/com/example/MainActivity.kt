@@ -46,10 +46,12 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GraphicEq
@@ -69,6 +71,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.GridView
@@ -132,15 +135,21 @@ import com.example.ui.screens.EmrSynthLabScreen
 import com.example.ui.screens.HoverHeightTiltTestScreen
 import com.example.ui.screens.HoverLatencyScreen
 import com.example.ui.screens.IPadPencilProScreen
+import com.example.ui.screens.LivePenStudioScreen
+import com.example.ui.screens.MagnetInterferenceMapperScreen
 import com.example.ui.screens.Micro100SuiteScreen
 import com.example.ui.screens.NextLevelDiagnosticScreen
+import com.example.ui.screens.NibHealthAnalyzerScreen
 import com.example.ui.screens.NibTiltTestModeScreen
 import com.example.ui.screens.OscilloscopeScreen
 import com.example.ui.screens.PalmTestModeScreen
 import com.example.ui.screens.ParallaxOpticsLabScreen
+import com.example.ui.screens.Pen3DAttitudeLabScreen
 import com.example.ui.screens.PenArcadeScreen
 import com.example.ui.screens.PhysicsVectorLabScreen
+import com.example.ui.screens.PollingJitterArenaScreen
 import com.example.ui.screens.PrecisionCanvasScreen
+import com.example.ui.screens.PressureCurveLabScreen
 import com.example.ui.screens.QuantumFftLabScreen
 import com.example.ui.screens.QuickAuditModeScreen
 import com.example.ui.screens.StatusModeScreen
@@ -260,6 +269,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
     val suiteTestsProgress by viewModel.suiteTestsProgress.collectAsStateWithLifecycle()
     val penArcadeState by viewModel.penArcadeState.collectAsStateWithLifecycle()
     val subsystemHubState by viewModel.subsystemHubState.collectAsStateWithLifecycle()
+    val liveStudioState by viewModel.liveStudioState.collectAsStateWithLifecycle()
     val pressureCurvePoints by viewModel.pressureCurvePoints.collectAsStateWithLifecycle()
     val touchToVisualState by viewModel.touchToVisualState.collectAsStateWithLifecycle()
     val hoverTiltLabState by viewModel.hoverTiltLabState.collectAsStateWithLifecycle()
@@ -272,10 +282,20 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
     val quantumFftState by viewModel.quantumFftState.collectAsStateWithLifecycle()
     val physicsVectorState by viewModel.physicsVectorState.collectAsStateWithLifecycle()
     val parallaxOpticsState by viewModel.parallaxOpticsState.collectAsStateWithLifecycle()
+    val pressureCurveState by viewModel.pressureCurveState.collectAsStateWithLifecycle()
+    val nibHealthState by viewModel.nibHealthState.collectAsStateWithLifecycle()
+    val magnetMapState by viewModel.magnetMapState.collectAsStateWithLifecycle()
     val canvasBrushFx by viewModel.canvasBrushFx.collectAsStateWithLifecycle()
     val canvasCaliperStats by viewModel.canvasCaliperStats.collectAsStateWithLifecycle()
     val hoverLabMetrics by viewModel.hoverLabMetrics.collectAsStateWithLifecycle()
     val airGestureVectorState by viewModel.airGestureVectorState.collectAsStateWithLifecycle()
+    val pen3DAttitudeState by viewModel.pen3DAttitudeState.collectAsStateWithLifecycle()
+    val pollingJitterArenaState by viewModel.pollingJitterArenaState.collectAsStateWithLifecycle()
+    val hqPinpointGuideEnabled by viewModel.hqPinpointGuideEnabled.collectAsStateWithLifecycle()
+    val hapticSnapFeedbackEnabled by viewModel.hapticSnapFeedbackEnabled.collectAsStateWithLifecycle()
+    val velocityStrokePredictionEnabled by viewModel.velocityStrokePredictionEnabled.collectAsStateWithLifecycle()
+    val highGainMagnetAlertEnabled by viewModel.highGainMagnetAlertEnabled.collectAsStateWithLifecycle()
+    val neonBlueprintGridEnabled by viewModel.neonBlueprintGridEnabled.collectAsStateWithLifecycle()
     val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
     val recordedSampleCount by viewModel.recordedSampleCount.collectAsStateWithLifecycle()
     val rejectedFingerCount by viewModel.rejectedFingerCount.collectAsStateWithLifecycle()
@@ -617,7 +637,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                                     }
                                                 )
                                                 .padding(
-                                                    horizontal = if (basicModeEnabled) 12.dp else 6.dp,
+                                                    horizontal = if (basicModeEnabled) 12.dp else 4.dp,
                                                     vertical = 3.dp
                                                 ),
                                             contentAlignment = Alignment.Center
@@ -626,7 +646,7 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                                 imageVector = tabIcon(tab, selected),
                                                 contentDescription = tabDisplayLabel,
                                                 tint = itemColor,
-                                                modifier = Modifier.size(if (basicModeEnabled) 18.dp else 16.dp)
+                                                modifier = Modifier.size(if (basicModeEnabled) 18.dp else 15.dp)
                                             )
                                         }
                                         Spacer(Modifier.height(2.dp))
@@ -635,8 +655,8 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                             maxLines = 1,
                                             softWrap = false,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = if (basicModeEnabled) 10.sp else 8.5.sp,
-                                                letterSpacing = (-0.25).sp,
+                                                fontSize = if (basicModeEnabled) 10.sp else 8.sp,
+                                                letterSpacing = (-0.4).sp,
                                                 lineHeight = 10.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -798,6 +818,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 LabWorkspaceMode.QUANTUM_FFT_LAB -> VioletTilt
                                 LabWorkspaceMode.PHYSICS_VECTOR_LAB -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.PARALLAX_OPTICS_LAB -> MaterialTheme.colorScheme.primary
+                                LabWorkspaceMode.PRESSURE_CURVE_LAB -> MaterialTheme.colorScheme.primary
+                                LabWorkspaceMode.NIB_HEALTH_LAB -> MaterialTheme.colorScheme.secondary
+                                LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER -> MaterialTheme.colorScheme.tertiary
+                                LabWorkspaceMode.PEN_3D_ATTITUDE_LAB -> VioletTilt
+                                LabWorkspaceMode.POLLING_JITTER_ARENA -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> MaterialTheme.colorScheme.secondary
                                 LabWorkspaceMode.HOVER_TILT_LAB -> VioletTilt
                                 LabWorkspaceMode.AIR_ACTIONS_VALIDATOR -> MaterialTheme.colorScheme.tertiary
@@ -961,6 +986,21 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 onGoBurstTest = { viewModel.selectWorkspaceMode(LabWorkspaceMode.BURST_TEST) },
                                 onOpenAll15TestsTab = { viewModel.selectTab(LabTab.TESTS_ARENA) },
                                 onOpenSubsystemHub = { viewModel.selectTab(LabTab.SUBSYSTEM_HUB) },
+                                pressureCurveLabel = pressureCurveState.preset.label,
+                                nibWearGrade = nibHealthState.wearGrade,
+                                magnetRiskLevel = magnetMapState.riskLevel,
+                                bestCityRaceMs = penArcadeState.cityBestRaceMs,
+                                onGoCurveLab = { viewModel.selectWorkspaceMode(LabWorkspaceMode.PRESSURE_CURVE_LAB) },
+                                onGoNibHealth = { viewModel.selectWorkspaceMode(LabWorkspaceMode.NIB_HEALTH_LAB) },
+                                onGoMagnetMap = { viewModel.selectWorkspaceMode(LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER) },
+                                onGoCityRace = {
+                                    viewModel.selectWorkspaceMode(LabWorkspaceMode.BENCH)
+                                    viewModel.selectTab(LabTab.PEN_ARCADE)
+                                    viewModel.selectArcadeSubMode(com.example.data.model.ArcadeSubMode.CITY_HQ_RACE)
+                                },
+                                onGoPen3DArena = { viewModel.selectWorkspaceMode(LabWorkspaceMode.PEN_3D_ATTITUDE_LAB) },
+                                onGoPollingJitter = { viewModel.selectWorkspaceMode(LabWorkspaceMode.POLLING_JITTER_ARENA) },
+                                onGoLiveStudio = { viewModel.selectTab(LabTab.LIVE_STUDIO) },
                                 basicModeEnabled = basicModeEnabled
                             )
 
@@ -1050,6 +1090,53 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                                 onMotionEvent = { ev -> viewModel.recordParallaxOpticsMotionEvent(ev) },
                                 onReset = { viewModel.resetParallaxOpticsLab() },
                                 onSaveReport = { viewModel.saveParallaxOpticsToLogs() }
+                            )
+
+                            LabWorkspaceMode.PRESSURE_CURVE_LAB -> PressureCurveLabScreen(
+                                state = pressureCurveState,
+                                currentSample = currentSample,
+                                onSelectPreset = { preset -> viewModel.selectPressureCurvePreset(preset) },
+                                onUpdateControl = { idx, ny -> viewModel.updatePressureCurveControl(idx, ny) },
+                                onToggleSyncToCanvas = { viewModel.toggleSyncPressureCurveToCanvas() },
+                                onMotionEvent = { ev, pw, ph -> viewModel.recordPressureSandboxMotionEvent(ev, pw, ph) },
+                                onClearStrokes = { viewModel.clearPressureSandboxStrokes() },
+                                onResetCurve = { viewModel.resetPressureCurveLab() },
+                                onSaveProfile = { viewModel.savePressureCurveProfileToLogs() }
+                            )
+
+                            LabWorkspaceMode.NIB_HEALTH_LAB -> NibHealthAnalyzerScreen(
+                                state = nibHealthState,
+                                currentSample = currentSample,
+                                onMotionEvent = { ev, pw, ph -> viewModel.recordNibHealthMotionEvent(ev, pw, ph) },
+                                onResetAnalyzer = { viewModel.resetNibHealthAnalyzer() },
+                                onSaveReport = { viewModel.saveNibHealthReportToLogs() }
+                            )
+
+                            LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER -> MagnetInterferenceMapperScreen(
+                                state = magnetMapState,
+                                emfSnapshot = emfSnapshot,
+                                currentSample = currentSample,
+                                highGainAlertEnabled = highGainMagnetAlertEnabled,
+                                onZeroBaseline = { viewModel.zeroMagnetMapBaseline() },
+                                onMotionEvent = { ev, pw, ph -> viewModel.recordMagnetMapMotionEvent(ev, pw, ph) },
+                                onResetMap = { viewModel.resetMagnetInterferenceMap() },
+                                onSaveReport = { viewModel.saveMagnetInterferenceMapToLogs() }
+                            )
+
+                            LabWorkspaceMode.PEN_3D_ATTITUDE_LAB -> Pen3DAttitudeLabScreen(
+                                state = pen3DAttitudeState,
+                                currentSample = currentSample,
+                                onMotionEvent = { ev -> viewModel.recordPen3DMotionEvent(ev) },
+                                onToggleAutoOrbit = { viewModel.togglePen3DAutoOrbit() },
+                                onReset = { viewModel.resetPen3DAttitudeLab() },
+                                onSaveReport = { viewModel.savePen3DAttitudeToLogs() }
+                            )
+
+                            LabWorkspaceMode.POLLING_JITTER_ARENA -> PollingJitterArenaScreen(
+                                state = pollingJitterArenaState,
+                                onMotionEvent = { ev -> viewModel.recordPollingJitterMotionEvent(ev) },
+                                onReset = { viewModel.resetPollingJitterArena() },
+                                onSaveReport = { viewModel.savePollingJitterToLogs() }
                             )
 
                             LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> TouchToVisualLatencyScreen(
@@ -1184,6 +1271,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             canvasBrushFx = canvasBrushFx,
                             caliperStats = canvasCaliperStats,
                             onSelectBrushFx = { fx -> viewModel.selectCanvasBrushFx(fx) },
+                            pressureCurveSynced = pressureCurveState.syncToPrecisionCanvas,
+                            onOpenCurveLab = { viewModel.selectWorkspaceMode(LabWorkspaceMode.PRESSURE_CURVE_LAB) },
+                            velocityPredictionEnabled = velocityStrokePredictionEnabled,
+                            highGainMagnetAlertEnabled = highGainMagnetAlertEnabled,
+                            neonGridEnabled = neonBlueprintGridEnabled,
                             onCanvasSizeChanged = { cw, ch -> viewModel.updateCanvasBounds(cw, ch) }
                         )
 
@@ -1273,7 +1365,9 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                         LabTab.PEN_ARCADE -> PenArcadeScreen(
                             arcadeState = penArcadeState,
                             currentSample = currentSample,
+                            hqPinpointGuideEnabled = hqPinpointGuideEnabled,
                             onSelectSubMode = { subMode -> viewModel.selectArcadeSubMode(subMode) },
+                            onSelectCity = { city -> viewModel.selectArcadeCity(city) },
                             onRollRandomDare = { viewModel.rollRandomArcadeDare() },
                             onMotionEvent = { w, h, ev -> viewModel.recordArcadeMotionEvent(w, h, ev) },
                             onResetArcade = { viewModel.resetArcadeArena() },
@@ -1307,6 +1401,12 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             onSaveEngineeringReport = { viewModel.saveWacomEngineeringSnapshotToLogs() },
                             onOpenNextLevelDiagnostic = {
                                 viewModel.selectWorkspaceMode(LabWorkspaceMode.NEXT_LEVEL_DIAGNOSTIC)
+                            },
+                            onOpenNibHealthLab = {
+                                viewModel.selectWorkspaceMode(LabWorkspaceMode.NIB_HEALTH_LAB)
+                            },
+                            onOpenMagnetMap = {
+                                viewModel.selectWorkspaceMode(LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER)
                             }
                         )
 
@@ -1336,7 +1436,30 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
                             onSaveReport = { viewModel.saveSubsystemReportToLogs() },
                             onOpenNextLevelDiagnostic = {
                                 viewModel.selectWorkspaceMode(LabWorkspaceMode.NEXT_LEVEL_DIAGNOSTIC)
-                            }
+                            },
+                            onOpenMagnetMap = {
+                                viewModel.selectWorkspaceMode(LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER)
+                            },
+                            onInjectTestBurst = { viewModel.injectSubsystemTestBurst() },
+                            onStressDmaRing = { viewModel.stressSubsystemDmaRing() },
+                            onToggleTurboRail = { viewModel.toggleSubsystemTurboRail() },
+                            onTriggerIrqStorm = { viewModel.triggerSubsystemIrqStorm() },
+                            onFlushDmaRing = { viewModel.flushSubsystemDmaRing() },
+                            onVerifyNvm = { viewModel.verifySubsystemNvm() }
+                        )
+
+                        LabTab.LIVE_STUDIO -> LivePenStudioScreen(
+                            studioState = liveStudioState,
+                            currentSample = currentSample,
+                            latencyMetrics = latencyMetrics,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            onSelectBrush = { style -> viewModel.selectStudioBrush(style) },
+                            onSelectPalette = { idx -> viewModel.selectStudioPalette(idx) },
+                            onToggleMirror = { viewModel.toggleStudioMirror() },
+                            onMotionEvent = { ev -> viewModel.recordLiveStudioMotionEvent(ev) },
+                            onUndoStroke = { viewModel.undoLiveStudioStroke() },
+                            onClearCanvas = { viewModel.clearLiveStudioCanvas() },
+                            onSaveSession = { viewModel.saveLiveStudioToLogs() }
                         )
 
                         LabTab.AIR_BLUETOOTH -> AirBluetoothScreen(
@@ -1531,6 +1654,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
             android8To11HaymanEnabled = android8To11HaymanEnabled,
             calibrationModeEnabled = calibrationModeEnabled,
             spectralOverdriveEnabled = spectralOverdriveEnabled,
+            hqPinpointGuideEnabled = hqPinpointGuideEnabled,
+            hapticSnapFeedbackEnabled = hapticSnapFeedbackEnabled,
+            velocityStrokePredictionEnabled = velocityStrokePredictionEnabled,
+            highGainMagnetAlertEnabled = highGainMagnetAlertEnabled,
+            neonBlueprintGridEnabled = neonBlueprintGridEnabled,
             uiLayoutStyle = uiLayoutStyle,
             darkTheme = darkTheme,
             stylusOnlyMode = stylusOnlyMode,
@@ -1546,6 +1674,11 @@ fun SPenLabApp(viewModel: SPenLabViewModel) {
             onToggleAndroid8To11Hayman = { enabled -> viewModel.setAndroid8To11HaymanMode(enabled) },
             onToggleCalibrationMode = { enabled -> viewModel.setCalibrationMode(enabled) },
             onToggleSpectralOverdrive = { enabled -> viewModel.setSpectralOverdriveMode(enabled) },
+            onToggleHqPinpointGuide = { enabled -> viewModel.setHqPinpointGuideEnabled(enabled) },
+            onToggleHapticSnap = { enabled -> viewModel.setHapticSnapFeedbackEnabled(enabled) },
+            onToggleVelocityPrediction = { enabled -> viewModel.setVelocityStrokePredictionEnabled(enabled) },
+            onToggleHighGainMagnetAlert = { enabled -> viewModel.setHighGainMagnetAlertEnabled(enabled) },
+            onToggleNeonBlueprintGrid = { enabled -> viewModel.setNeonBlueprintGridEnabled(enabled) },
             onSelectUiLayoutStyle = { style -> viewModel.setUiLayoutStyle(style) },
             onToggleDarkTheme = { viewModel.toggleTheme() },
             onToggleStylusOnly = { viewModel.toggleStylusOnlyMode() },
@@ -1567,6 +1700,11 @@ private fun SettingsDialog(
     android8To11HaymanEnabled: Boolean,
     calibrationModeEnabled: Boolean,
     spectralOverdriveEnabled: Boolean,
+    hqPinpointGuideEnabled: Boolean,
+    hapticSnapFeedbackEnabled: Boolean,
+    velocityStrokePredictionEnabled: Boolean,
+    highGainMagnetAlertEnabled: Boolean,
+    neonBlueprintGridEnabled: Boolean,
     uiLayoutStyle: UiLayoutStyle,
     darkTheme: Boolean,
     stylusOnlyMode: Boolean,
@@ -1582,6 +1720,11 @@ private fun SettingsDialog(
     onToggleAndroid8To11Hayman: (Boolean) -> Unit,
     onToggleCalibrationMode: (Boolean) -> Unit,
     onToggleSpectralOverdrive: (Boolean) -> Unit,
+    onToggleHqPinpointGuide: (Boolean) -> Unit,
+    onToggleHapticSnap: (Boolean) -> Unit,
+    onToggleVelocityPrediction: (Boolean) -> Unit,
+    onToggleHighGainMagnetAlert: (Boolean) -> Unit,
+    onToggleNeonBlueprintGrid: (Boolean) -> Unit,
     onSelectUiLayoutStyle: (UiLayoutStyle) -> Unit,
     onToggleDarkTheme: () -> Unit,
     onToggleStylusOnly: () -> Unit,
@@ -1954,6 +2097,108 @@ private fun SettingsDialog(
 
                 HorizontalDivider()
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Arcade HQ Pinpoint Compass", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Draws a live laser sightline & distance arrow toward Google HQ in 3D City Race",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = hqPinpointGuideEnabled,
+                        onCheckedChange = onToggleHqPinpointGuide,
+                        modifier = Modifier.testTag("hq_pinpoint_guide_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Haptic Snap on Checkpoints", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Crisp vibration pulse when hitting calibration targets, HQ checkpoints, or DMA bursts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = hapticSnapFeedbackEnabled,
+                        onCheckedChange = onToggleHapticSnap,
+                        modifier = Modifier.testTag("haptic_snap_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Canvas Velocity Lookahead (+8ms)", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Draws a live nib prediction vector ahead of moving strokes on Canvas",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = velocityStrokePredictionEnabled,
+                        onCheckedChange = onToggleVelocityPrediction,
+                        modifier = Modifier.testTag("velocity_prediction_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("High-Gain Magnet Alert (4µT)", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Triggers sensitive 4µT interference alerts on Canvas HUD & Magnet Map",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = highGainMagnetAlertEnabled,
+                        onCheckedChange = onToggleHighGainMagnetAlert,
+                        modifier = Modifier.testTag("high_gain_magnet_alert_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Canvas Neon Blueprint Grid", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Switches the Canvas background to a glowing CAD half-step blueprint mesh",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = neonBlueprintGridEnabled,
+                        onCheckedChange = onToggleNeonBlueprintGrid,
+                        modifier = Modifier.testTag("neon_grid_switch")
+                    )
+                }
+
+                HorizontalDivider()
+
                 Text(
                     text = "Detected: $deviceSummary",
                     style = MaterialTheme.typography.labelSmall,
@@ -1987,6 +2232,7 @@ private fun tabIcon(tab: LabTab, selected: Boolean): ImageVector = when (tab) {
     LabTab.WACOM_ENG -> if (selected) Icons.Filled.Memory else Icons.Outlined.Memory
     LabTab.SUBSYSTEM_HUB -> if (selected) Icons.Filled.DeveloperBoard else Icons.Outlined.DeveloperBoard
     LabTab.AIR_BLUETOOTH -> if (selected) Icons.Filled.Bluetooth else Icons.Outlined.Bluetooth
+    LabTab.LIVE_STUDIO -> if (selected) Icons.Filled.ColorLens else Icons.Outlined.ColorLens
     LabTab.DATA_LOGS -> if (selected) Icons.Filled.Description else Icons.Outlined.Description
 }
 
@@ -2000,6 +2246,11 @@ private fun workspaceModeIcon(mode: LabWorkspaceMode): ImageVector = when (mode)
     LabWorkspaceMode.QUANTUM_FFT_LAB -> Icons.Filled.GraphicEq
     LabWorkspaceMode.PHYSICS_VECTOR_LAB -> Icons.Filled.Gesture
     LabWorkspaceMode.PARALLAX_OPTICS_LAB -> Icons.Filled.Layers
+    LabWorkspaceMode.PRESSURE_CURVE_LAB -> Icons.Filled.Tune
+    LabWorkspaceMode.NIB_HEALTH_LAB -> Icons.Filled.Draw
+    LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER -> Icons.Filled.Radar
+    LabWorkspaceMode.PEN_3D_ATTITUDE_LAB -> Icons.Filled.Explore
+    LabWorkspaceMode.POLLING_JITTER_ARENA -> Icons.Filled.Speed
     LabWorkspaceMode.TOUCH_TO_VISUAL_LATENCY -> Icons.Filled.Speed
     LabWorkspaceMode.HOVER_TILT_LAB -> Icons.Filled.Layers
     LabWorkspaceMode.AIR_ACTIONS_VALIDATOR -> Icons.Filled.Bluetooth

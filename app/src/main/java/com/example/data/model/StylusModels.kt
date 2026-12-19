@@ -11,6 +11,7 @@ enum class LabTab(val label: String) {
     WACOM_ENG("Wacom"),
     SUBSYSTEM_HUB("Subsys"),
     AIR_BLUETOOTH("Air/BT"),
+    LIVE_STUDIO("Studio"),
     DATA_LOGS("Logs")
 }
 
@@ -349,8 +350,13 @@ enum class LabWorkspaceMode(val label: String) {
     QUANTUM_FFT_LAB("DSP / FFT"),
     PHYSICS_VECTOR_LAB("Physics Ink"),
     PARALLAX_OPTICS_LAB("3D Gimbal"),
+    PEN_3D_ATTITUDE_LAB("3D Pen Arena"),
+    POLLING_JITTER_ARENA("Hz & Jitter Lab"),
     IPAD_PENCIL_PRO_LAB("iPad Pencil Pro"),
     EMR_SYNTH_LAB("EMR Synth"),
+    PRESSURE_CURVE_LAB("Pressure Curve"),
+    NIB_HEALTH_LAB("Nib Health"),
+    MAGNET_INTERFERENCE_MAPPER("Magnet Map"),
     TOUCH_TO_VISUAL_LATENCY("Touch->Visual ms"),
     HOVER_TILT_LAB("Hover Z & Tilt"),
     AIR_ACTIONS_VALIDATOR("Air & BT Test"),
@@ -527,8 +533,67 @@ enum class ArcadeSubMode(val label: String) {
     FORCE_RIBBON("Particle FX"),
     DARE_ROULETTE("Random Dare"),
     HOVER_DEFUSE("Hover Defuse"),
-    TILT_SLALOM("Tilt Slalom")
+    TILT_SLALOM("Tilt Slalom"),
+    CITY_HQ_RACE("HQ City Race")
 }
+
+enum class ArcadeCityMap(val cityName: String, val hqTitle: String, val districtTag: String) {
+    TOKYO("Tokyo", "Google Tokyo HQ", "Shibuya Stream"),
+    MOUNTAIN_VIEW("Mountain View", "Googleplex HQ", "Amphitheatre Pkwy"),
+    NEW_YORK("New York", "Google NYC HQ", "111 8th Ave • Chelsea"),
+    LONDON("London", "Google UK HQ", "King's Cross")
+}
+
+data class CityBuildingBlock(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val heightFactor: Float,
+    val label: String = "",
+    val isLandmark: Boolean = false
+)
+
+data class CityStreetSegment(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val isPrimaryAvenue: Boolean = false,
+    val streetName: String = ""
+)
+
+data class CityParkZone(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val label: String = "",
+    val isWaterway: Boolean = false
+)
+
+data class CityMazeCheckpoint(
+    val normX: Float,
+    val normY: Float,
+    val label: String
+)
+
+data class CityRaceTrack(
+    val city: ArcadeCityMap,
+    val startNormX: Float,
+    val startNormY: Float,
+    val startLabel: String,
+    val checkpointNormX: Float,
+    val checkpointNormY: Float,
+    val checkpointLabel: String,
+    val checkpoints: List<CityMazeCheckpoint> = emptyList(),
+    val hqNormX: Float,
+    val hqNormY: Float,
+    val parMs: Long = 7000L,
+    val parksAndRivers: List<CityParkZone>,
+    val streets: List<CityStreetSegment>,
+    val buildings: List<CityBuildingBlock>
+)
 
 data class ArcadeSparkPoint(
     val normX: Float,
@@ -566,11 +631,27 @@ data class PenArcadeState(
     val activeDare: ArcadeDarePrompt = ArcadeDarePrompt(
         id = 0,
         title = "Turbo Flick Dash",
-        ruleLabel = "Swipe fast or tap rapidly to charge 100%"
+        ruleLabel = "Swipe fast across the pad to hit 100%"
     ),
     val dareProgressPct: Int = 0,
     val totalParticlesEmitted: Int = 0,
     val sparks: List<ArcadeSparkPoint> = emptyList(),
+    val selectedCity: ArcadeCityMap = ArcadeCityMap.TOKYO,
+    val cityRaceActive: Boolean = false,
+    val cityRaceStartedAtMs: Long = 0L,
+    val cityRaceElapsedMs: Long = 0L,
+    val cityBestRaceMs: Long = 0L,
+    val cityCheckpointHit: Boolean = false,
+    val cityCheckpointsHit: Int = 0,
+    val cityBuildingsHit: Int = 0,
+    val cityHqWins: Int = 0,
+    val cityLastStarRating: Int = 0,
+    val cityCrashDot: Pair<Float, Float>? = null,
+    val cityTrail: List<Pair<Float, Float>> = emptyList(),
+    val cityPlayerU: Float = 0.12f,
+    val cityPlayerV: Float = 0.12f,
+    val cityPlayerHeadingRad: Float = 0f,
+    val cityDistanceMeters: Int = 480,
     val statusBanner: String = "STRIKE GLOWING TARGET OR ROLL RANDOM DARE"
 )
 
@@ -621,7 +702,16 @@ data class SubsystemHubState(
     val spiClockMhz: Float = 24.0f,
     val dmaFillPct: Int = 18,
     val crcPassCount: Int = 64,
-    val lastScanBanner: String = "16 WACOM SUBSYSTEMS NOMINAL • SPI 24MHz BUS READY"
+    val injectedBurstCount: Int = 0,
+    val irqStormCount: Int = 0,
+    val turboRailBoosted: Boolean = false,
+    val nvmVerifiedCount: Int = 0,
+    val dmaRingHead: Int = 6,
+    val dmaRingTail: Int = 0,
+    val clockDriftPpm: Float = 4.2f,
+    val vtxBoostVolts: Float = 12.0f,
+    val lastFrameHexBytes: String = "5A A5 01 00 00 00 18 FF",
+    val lastScanBanner: String = "24 WACOM SUBSYSTEMS NOMINAL • SPI 24MHz BUS READY"
 )
 
 data class PressureCurvePoint(
@@ -1139,4 +1229,184 @@ data class AirGestureVectorState(
     val hidPingCount: Int = 0,
     val lastHidPingMs: Double = 0.0,
     val lastHidPingStatus: String = "READY"
+)
+
+enum class PressureCurvePreset(val label: String) {
+    LINEAR("Linear 1:1"),
+    SOFT_TOUCH("Soft Touch"),
+    FIRM_PRO("Firm Pro"),
+    CALLIGRAPHY_S("S-Curve"),
+    CUSTOM("Custom")
+}
+
+data class CurveSandboxSegment(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val rawPressure: Float,
+    val mappedPressure: Float,
+    val tiltDeg: Float
+)
+
+data class PressureCurveLabState(
+    val preset: PressureCurvePreset = PressureCurvePreset.LINEAR,
+    val p1Y: Float = 0.25f,
+    val p2Y: Float = 0.50f,
+    val p3Y: Float = 0.75f,
+    val deadZoneLow: Float = 0.02f,
+    val saturationHigh: Float = 0.98f,
+    val syncToPrecisionCanvas: Boolean = false,
+    val lastRawPressure: Float = 0f,
+    val lastMappedPressure: Float = 0f,
+    val lastRaw4096: Int = 0,
+    val lastMapped4096: Int = 0,
+    val gammaApprox: Float = 1.0f,
+    val sampleCount: Int = 0,
+    val segments: List<CurveSandboxSegment> = emptyList()
+)
+
+data class NibSkipMarker(
+    val normX: Float,
+    val normY: Float,
+    val kind: String
+)
+
+data class NibHysteresisPoint(
+    val seq: Int,
+    val pressure4096: Int,
+    val isAscending: Boolean
+)
+
+data class NibHealthTrailPoint(
+    val normX: Float,
+    val normY: Float,
+    val pressure: Float,
+    val isNewStroke: Boolean,
+    val isAnomaly: Boolean
+)
+
+data class NibHealthAnalyzerState(
+    val sampleCount: Int = 0,
+    val strokeCount: Int = 0,
+    val initialActivation4096: Int = 0,
+    val estimatedIafGrams: Float = 0f,
+    val microSkipCount: Int = 0,
+    val chatterBounceCount: Int = 0,
+    val hysteresisGap4096: Int = 0,
+    val hysteresisLagPct: Float = 0f,
+    val wobbleRmsPx: Float = 0f,
+    val frictionStickSlipPct: Float = 0f,
+    val healthScorePct: Int = 100,
+    val wearGrade: String = "MINT",
+    val statusVerdict: String = "Draw slow straight & tapered lines to analyze nib wear & micro-skips",
+    val hysteresisLoop: List<NibHysteresisPoint> = emptyList(),
+    val skipMarkers: List<NibSkipMarker> = emptyList(),
+    val trail: List<NibHealthTrailPoint> = emptyList()
+)
+
+data class MagnetMapCell(
+    val index: Int,
+    val col: Int,
+    val row: Int,
+    val sampleCount: Int = 0,
+    val maxDeltaUt: Float = 0f,
+    val avgDeltaUt: Float = 0f,
+    val maxDriftPx: Float = 0f,
+    val hoverDropouts: Int = 0,
+    val isDistorted: Boolean = false
+)
+
+data class MagnetAnomalyDot(
+    val normX: Float,
+    val normY: Float,
+    val deltaUt: Float,
+    val driftPx: Float
+)
+
+data class MagnetInterferenceMapState(
+    val cols: Int = 6,
+    val rows: Int = 8,
+    val baselineUt: Float = 0f,
+    val currentMagUt: Float = 0f,
+    val currentDeltaUt: Float = 0f,
+    val peakDeltaUt: Float = 0f,
+    val sensorAvailable: Boolean = false,
+    val sensorName: String = "Unavailable",
+    val riskLevel: String = "CLEAR",
+    val cellsScanned: Int = 0,
+    val distortedCellsCount: Int = 0,
+    val totalSamples: Int = 0,
+    val peakCoordinateDriftPx: Float = 0f,
+    val hoverDropoutsDetected: Int = 0,
+    val cells: List<MagnetMapCell> = List(48) { idx ->
+        MagnetMapCell(index = idx, col = idx % 6, row = idx / 6)
+    },
+    val anomalyDots: List<MagnetAnomalyDot> = emptyList(),
+    val statusBanner: String = "Zero Earth baseline, then sweep pen across the 6×8 grid to map magnetic case warp"
+)
+
+data class Pen3DAttitudeState(
+    val tiltDeg: Float = 18f,
+    val azimuthDeg: Float = 45f,
+    val hoverMm: Float = 6.0f,
+    val pressureNorm: Float = 0f,
+    val pitchDeg: Float = 0f,
+    val rollDeg: Float = 0f,
+    val maxTiltObservedDeg: Float = 0f,
+    val sectorsVisited: Set<Int> = emptySet(),
+    val sampleCount: Int = 0,
+    val autoOrbitEnabled: Boolean = true,
+    val statusBanner: String = "Tilt & rotate your S Pen to inspect live 3D nib geometry"
+)
+
+data class PollingJitterArenaState(
+    val currentHz: Double = 0.0,
+    val avgHz: Double = 0.0,
+    val peakHz: Double = 0.0,
+    val minDtMs: Double = 0.0,
+    val maxDtMs: Double = 0.0,
+    val jitterStdDevMs: Double = 0.0,
+    val outlierCount: Int = 0,
+    val packetCount: Int = 0,
+    val recentDtBarsMs: List<Float> = List(28) { 8.3f },
+    val statusBanner: String = "Swirl S Pen fast across the arena to measure live polling Hz & frame jitter"
+)
+
+enum class WacomFilterMode(val label: String, val lagMs: Float, val attenuationDb: Float) {
+    RAW("Raw", 0.0f, 0.0f),
+    KALMAN("Kalman", 1.2f, -18.5f),
+    FIR_LP("FIR-LP", 2.4f, -26.0f),
+    SAVGOL("SavGol", 1.6f, -22.2f)
+}
+
+enum class StudioBrushStyle(val label: String) {
+    GLOW_NEON("Glow Neon"),
+    CHISEL_NIB("Calligraphy"),
+    FORCE_SPECTRUM("Force Heat"),
+    VECTOR_NODES("Vector Nodes")
+}
+
+data class LiveStudioStrokeSegment(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val pressure: Float,
+    val tiltDeg: Float,
+    val azimuthDeg: Float,
+    val velocityPxMs: Float,
+    val brushStyle: StudioBrushStyle,
+    val paletteIndex: Int
+)
+
+data class LiveStudioState(
+    val brushStyle: StudioBrushStyle = StudioBrushStyle.GLOW_NEON,
+    val paletteIndex: Int = 0,
+    val mirrorSymmetry: Boolean = false,
+    val sampleCount: Int = 0,
+    val strokeCount: Int = 0,
+    val peakVelocityPxMs: Float = 0f,
+    val segments: List<LiveStudioStrokeSegment> = emptyList(),
+    val statusBanner: String = "Draw with Glow, Calligraphy, Force Heat, or Vector Nodes brushes"
 )

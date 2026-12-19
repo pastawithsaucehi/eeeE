@@ -56,6 +56,11 @@ class ExampleRobolectricTest {
             vm.setLiquidGlassMode(false)
             vm.setIpadStylusMode(false)
             vm.setUiLayoutStyle(UiLayoutStyle.STANDARD)
+            vm.setHqPinpointGuideEnabled(true)
+            vm.setHapticSnapFeedbackEnabled(true)
+            vm.setVelocityStrokePredictionEnabled(false)
+            vm.setHighGainMagnetAlertEnabled(false)
+            vm.setNeonBlueprintGridEnabled(false)
             vm.clearStatusBanner()
             composeRule.activity.application
                 .getSharedPreferences("spen_lab_prefs", Context.MODE_PRIVATE)
@@ -85,8 +90,8 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("S Pen Lab", appName)
-        assertEquals("3.9", BuildConfig.VERSION_NAME)
-        assertEquals(39, BuildConfig.VERSION_CODE)
+        assertEquals("4.1", BuildConfig.VERSION_NAME)
+        assertEquals(41, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -148,20 +153,55 @@ class ExampleRobolectricTest {
             composeRule.activity.viewModel.penArcadeState.value.totalParticlesEmitted > 1
         )
 
-        // 3. Random Dare Roulette: roll a random challenge and charge progress
+        // 3. Random Dare Roulette: stationary hover must NOT auto-complete (stays 0%); real swipe charges progress!
         composeRule.onNodeWithTag("arcade_roll_dare_button").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val vmArcade = composeRule.activity.viewModel
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            repeat(6) { idx ->
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 180f + (idx % 2) * 0.5f
+                        y = 110f
+                        setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.5f)
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + idx * 12L,
+                    android.view.MotionEvent.ACTION_HOVER_MOVE,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vmArcade.recordArcadeMotionEvent(400f, 210f, ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            "Stationary hover must NOT advance Random Dare progress",
+            0,
+            vmArcade.penArcadeState.value.dareProgressPct
+        )
+
         composeRule.onNodeWithTag("arcade_play_pad").performScrollTo().performTouchInput {
             swipe(
-                start = Offset(centerX - 40f, centerY - 20f),
-                end = Offset(centerX + 40f, centerY + 20f),
+                start = Offset(centerX - 45f, centerY - 25f),
+                end = Offset(centerX + 45f, centerY + 25f),
                 durationMillis = 90
             )
         }
         composeRule.waitForIdle()
+        val darePctAfterSwipe = vmArcade.penArcadeState.value.dareProgressPct
         org.junit.Assert.assertTrue(
-            "Random Dare mode must advance dare progress",
-            composeRule.activity.viewModel.penArcadeState.value.dareProgressPct > 0
+            "Random Dare mode must advance dare progress on real swipe (was $darePctAfterSwipe)",
+            darePctAfterSwipe in 1..99
         )
     }
 
@@ -344,14 +384,14 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("wacom_pll_dither_card"))
         composeRule.onNodeWithTag("wacom_pll_dither_card").assertIsDisplayed()
 
-        // Verify 20-Subsystem Wacom Status Matrix + RF/EMR Filter
+        // Verify 28-Channel Wacom Status Matrix + RF/EMR Filter
         composeRule.onNodeWithTag("wacom_engineering_screen")
             .performScrollToNode(hasTestTag("wacom_subsystems_status_card"))
         composeRule.onNodeWithTag("wacom_subsystems_status_card").assertIsDisplayed()
-        composeRule.onNodeWithText("Wacom 20-Subsystem Hardware Statuses").assertIsDisplayed()
+        composeRule.onNodeWithText("Wacom 28-Channel Hardware Statuses").assertIsDisplayed()
         composeRule.onNodeWithTag("wacom_status_filter_rf").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("7 NODES").assertIsDisplayed()
+        composeRule.onNodeWithText("10 NODES").assertIsDisplayed()
 
         // Verify Resonance Sonar Sweep (Eraser 562.5k + Ping button)
         composeRule.onNodeWithTag("wacom_engineering_screen")
@@ -2497,6 +2537,548 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("logs_live_buffer_card").assertIsDisplayed()
         composeRule.onNodeWithTag("logs_save_snapshot_button").assertIsDisplayed()
     }
+
+    @Test
+    fun v39PressureCurveNibHealthAndMagnetMapWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Custom Pressure Curve Designer & Ink Sandbox (via 36 Tests quick launcher)
+        composeRule.onNodeWithTag("nav_tab_tests_arena").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tests_arena_screen")
+            .performScrollToNode(hasTestTag("suite_open_pressure_curve_button"))
+        composeRule.onNodeWithTag("suite_open_pressure_curve_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_curve_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("pressure_curve_preset_soft_touch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val softState = vm.pressureCurveState.value
+        org.junit.Assert.assertEquals(
+            com.example.data.model.PressureCurvePreset.SOFT_TOUCH,
+            softState.preset
+        )
+        org.junit.Assert.assertTrue(
+            "Soft Touch curve must boost mid-range pressure (> 0.65)",
+            com.example.hardware.ProLabsEngine.evaluatePressureCurve(0.5f, softState) > 0.65f
+        )
+
+        composeRule.onNodeWithTag("pressure_curve_sandbox_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(40f, height * 0.4f),
+                end = Offset(width - 40f, height * 0.6f),
+                durationMillis = 120
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Pressure sandbox must record calligraphy segments",
+            vm.pressureCurveState.value.segments.isNotEmpty()
+        )
+        composeRule.onNodeWithTag("pressure_curve_sync_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(vm.pressureCurveState.value.syncToPrecisionCanvas)
+        composeRule.onNodeWithTag("pressure_curve_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 2. Stylus Nib Health & Micro-Skip Analyzer
+        composeRule.onNodeWithTag("mode_pill_nib_health_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nib_health_screen").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            // Down with moderate pressure -> Move with high pressure -> abrupt drop skip -> Move recovery -> Up
+            val pressures = listOf(0.08f, 0.35f, 0.55f, 0.005f, 0.40f, 0.20f)
+            pressures.forEachIndexed { idx, p ->
+                val action = when (idx) {
+                    0 -> android.view.MotionEvent.ACTION_DOWN
+                    pressures.lastIndex -> android.view.MotionEvent.ACTION_UP
+                    else -> android.view.MotionEvent.ACTION_MOVE
+                }
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = 40f + idx * 35f
+                        y = 120f + (idx % 2) * 8f
+                        pressure = p
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + idx * 14L, action,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordNibHealthMotionEvent(ev, 400f, 230f)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        val nibState = vm.nibHealthState.value
+        org.junit.Assert.assertTrue("Nib Health must capture strokes", nibState.strokeCount >= 1)
+        org.junit.Assert.assertTrue("Nib Health must detect mid-stroke pressure drop skip", nibState.microSkipCount >= 1)
+        org.junit.Assert.assertTrue("Hysteresis loop must populate", nibState.hysteresisLoop.isNotEmpty())
+        composeRule.onNodeWithTag("nib_health_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 3. Magnetic Case & EMR Interference Mapper
+        composeRule.onNodeWithTag("mode_pill_magnet_interference_mapper").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("magnet_map_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("magnet_map_zero_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("magnet_map_grid_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(30f, 40f),
+                end = Offset(width - 30f, height - 40f),
+                durationMillis = 150
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Magnet Map must scan multiple grid cells",
+            vm.magnetMapState.value.cellsScanned >= 2
+        )
+        composeRule.onNodeWithTag("magnet_map_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun arcadeCityHqRaceTokyoAndGlobalMapsWork() {
+        val vm = composeRule.activity.viewModel
+
+        composeRule.onNodeWithTag("nav_tab_pen_arcade").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pen_arcade_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("arcade_submode_city_hq_race").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Default map is Tokyo -> Shibuya Stream Google Tokyo HQ
+        org.junit.Assert.assertEquals(
+            com.example.data.model.ArcadeCityMap.TOKYO,
+            vm.penArcadeState.value.selectedCity
+        )
+        composeRule.onNodeWithTag("arcade_city_tokyo").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("arcade_city_mountain_view").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("arcade_city_new_york").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("arcade_city_london").performScrollTo().assertIsDisplayed()
+
+        // Race in Tokyo 3D Isometric Maze: Start -> CP1 (0.62,0.38) -> CP2 (0.88,0.12) -> scrape Roppongi Hills (0.50,0.65) -> Google Tokyo HQ (0.88,0.88)
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val worldWaypoints = listOf(
+                Triple(0.12f, 0.12f, android.view.MotionEvent.ACTION_DOWN), // Shibuya Stn Start
+                Triple(0.38f, 0.38f, android.view.MotionEvent.ACTION_MOVE), // Cat Street corridor
+                Triple(0.62f, 0.38f, android.view.MotionEvent.ACTION_MOVE), // CP1 Omotesando
+                Triple(0.88f, 0.12f, android.view.MotionEvent.ACTION_MOVE), // CP2 Tower Gate
+                Triple(0.50f, 0.65f, android.view.MotionEvent.ACTION_MOVE), // Scrapes Roppongi Hills building wall
+                Triple(0.88f, 0.88f, android.view.MotionEvent.ACTION_UP)    // Google Tokyo HQ
+            )
+            worldWaypoints.forEachIndexed { idx, (wu, wv, action) ->
+                val (sx, sy) = com.example.hardware.CityRaceMaps.isoProject(wu, wv)
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = sx * 400f
+                        y = sy * 310f
+                        pressure = 0.55f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + (idx + 1) * 45L, action,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordArcadeMotionEvent(400f, 310f, ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+        val tokyoAfter = vm.penArcadeState.value
+        org.junit.Assert.assertTrue("Must hit Tokyo maze checkpoints", tokyoAfter.cityCheckpointsHit >= 2)
+        org.junit.Assert.assertTrue("Must detect 3D building collision in Tokyo", tokyoAfter.cityBuildingsHit >= 1)
+        org.junit.Assert.assertTrue("Must count win on reaching Google Tokyo HQ", tokyoAfter.cityHqWins >= 1)
+        org.junit.Assert.assertTrue("Must award star rating on HQ finish", tokyoAfter.cityLastStarRating >= 1)
+        org.junit.Assert.assertTrue("Score must increase >= 500 on HQ finish", tokyoAfter.score >= 500)
+        org.junit.Assert.assertTrue("Best race time must be recorded", tokyoAfter.cityBestRaceMs > 0L)
+
+        // Switch city to Mountain View & confirm clean reset/map switch
+        composeRule.onNodeWithTag("arcade_city_mountain_view").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.model.ArcadeCityMap.MOUNTAIN_VIEW,
+            vm.penArcadeState.value.selectedCity
+        )
+        org.junit.Assert.assertEquals(0, vm.penArcadeState.value.cityBuildingsHit)
+        org.junit.Assert.assertEquals(0, vm.penArcadeState.value.cityCheckpointsHit)
+    }
+
+    @Test
+    fun upgradedCanvasStatusWacomAndSubsystemShortcutsWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Canvas Curve LUT shortcut chip launches Pressure Curve Lab
+        composeRule.onNodeWithTag("canvas_open_curve_lut_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_curve_screen").assertIsDisplayed()
+
+        // 2. Status Mode displays v3.9 Quick-Launch deck & launches 3D HQ Race
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_v39_quick_launch_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("status_go_city_race_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.model.ArcadeSubMode.CITY_HQ_RACE,
+            vm.penArcadeState.value.subMode
+        )
+
+        // 3. Wacom mode displays live carrier pulse strip and Nib Health / Magnet Map shortcuts
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wacom_carrier_pulse_strip").assertExists()
+        composeRule.onNodeWithTag("wacom_open_nib_health_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_open_magnet_map_button").assertExists()
+
+        // 4. Subsystem Hub displays animated SPI DMA pulse strip & Magnet Map launcher
+        composeRule.onNodeWithTag("nav_tab_subsystem_hub").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("subsys_spi_dma_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_open_magnet_map_button").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun cityHqRaceShowsPlayerPositionDistanceAndPinpointHud() {
+        val vm = composeRule.activity.viewModel
+
+        composeRule.onNodeWithTag("nav_tab_pen_arcade").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("arcade_submode_city_hq_race").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("arcade_hq_pinpoint_hud").performScrollTo().assertIsDisplayed()
+        val initialDist = vm.penArcadeState.value.cityDistanceMeters
+
+        // Move 3D Player Cyber-Pod partway along the Tokyo maze toward Google Tokyo HQ (0.88, 0.88)
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val waypoints = listOf(
+                Triple(0.12f, 0.12f, android.view.MotionEvent.ACTION_DOWN),
+                Triple(0.62f, 0.38f, android.view.MotionEvent.ACTION_MOVE)
+            )
+            waypoints.forEachIndexed { idx, (wu, wv, action) ->
+                val (sx, sy) = com.example.hardware.CityRaceMaps.isoProject(wu, wv)
+                val coords = arrayOf(
+                    android.view.MotionEvent.PointerCoords().apply {
+                        x = sx * 400f
+                        y = sy * 425f
+                        pressure = 0.6f
+                    }
+                )
+                val ev = android.view.MotionEvent.obtain(
+                    now, now + idx * 40L, action,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_STYLUS, 0
+                )
+                vm.recordArcadeMotionEvent(400f, 425f, ev)
+                ev.recycle()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val midState = vm.penArcadeState.value
+        org.junit.Assert.assertTrue("Player U must advance > 0.45f", midState.cityPlayerU > 0.45f)
+        org.junit.Assert.assertTrue("Player V must advance > 0.25f", midState.cityPlayerV > 0.25f)
+        org.junit.Assert.assertTrue(
+            "Distance to Google HQ must decrease from initial ($initialDist -> ${midState.cityDistanceMeters})",
+            midState.cityDistanceMeters < initialDist
+        )
+
+        // Toggle Pinpoint Compass Guide off via Settings flow & verify HQ PINPOINT arrow switches to plain GOOGLE HQ telemetry
+        composeRule.runOnUiThread {
+            vm.setHqPinpointGuideEnabled(false)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HQ PINPOINT", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("arcade_hq_pinpoint_hud").assertExists()
+
+        composeRule.runOnUiThread {
+            vm.setHqPinpointGuideEnabled(true)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HQ PINPOINT", substring = true).assertExists()
+    }
+
+    @Test
+    fun magnetMapAndPressureCurveClearGuidesAndSteppersWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. Magnet Interference Mapper plain-English guide & color legend
+        composeRule.onNodeWithTag("mode_pill_magnet_interference_mapper").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("magnet_map_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("magnet_map_guide_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("magnet_map_legend_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("magnet_map_grid_pad").performScrollTo().assertIsDisplayed()
+
+        // 2. Pressure Curve Lab explain banner, before/after nib preview, and P2 + stepper
+        composeRule.onNodeWithTag("mode_pill_pressure_curve_lab").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pressure_curve_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("pressure_curve_explain_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pressure_curve_preview_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pressure_curve_nib_preview").performScrollTo().assertIsDisplayed()
+
+        val initialP2 = vm.pressureCurveState.value.p2Y
+        composeRule.onNodeWithTag("pressure_curve_p2_plus").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Pressure curve P2 + stepper must increase p2Y (${initialP2} -> ${vm.pressureCurveState.value.p2Y})",
+            vm.pressureCurveState.value.p2Y > initialP2
+        )
+    }
+
+    @Test
+    fun pen3DArenaPollingJitterWacomSweepAndSubsysDecoderWork() {
+        val vm = composeRule.activity.viewModel
+
+        // 1. 3D Pen Attitude & Hover Arena via Status quick-launch card
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_go_3d_pen_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pen_3d_attitude_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("pen_3d_orbit_switch").performScrollTo().assertIsOn().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertFalse(vm.pen3DAttitudeState.value.autoOrbitEnabled)
+
+        composeRule.runOnUiThread {
+            val now = android.os.SystemClock.uptimeMillis()
+            val props = arrayOf(
+                android.view.MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+                }
+            )
+            val coords = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    x = 180f
+                    y = 140f
+                    setAxisValue(android.view.MotionEvent.AXIS_TILT, 0.65f)
+                    setAxisValue(android.view.MotionEvent.AXIS_DISTANCE, 0.4f)
+                    orientation = 1.2f
+                }
+            )
+            val ev = android.view.MotionEvent.obtain(
+                now, now, android.view.MotionEvent.ACTION_HOVER_MOVE,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0
+            )
+            vm.recordPen3DMotionEvent(ev)
+            ev.recycle()
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue("3D Pen Arena must record tilt", vm.pen3DAttitudeState.value.sampleCount >= 1)
+
+        // 2. Hz & Jitter Lab via mode pill
+        composeRule.onNodeWithTag("mode_pill_polling_jitter_arena").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("polling_jitter_arena_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("polling_jitter_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(40f, centerY),
+                end = Offset(width - 40f, centerY),
+                durationMillis = 80
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Hz & Jitter Lab must record packet cadence",
+            vm.pollingJitterArenaState.value.packetCount > 0
+        )
+
+        // 3. Wacom Harmonic RLC Sweep & ASIC Register card (inside LazyColumn)
+        composeRule.onNodeWithTag("mode_pill_bench").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_harmonic_sweep_card"))
+        composeRule.onNodeWithTag("wacom_harmonic_sweep_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_band_560").performClick()
+        composeRule.waitForIdle()
+
+        // 4. Subsys Frame Decoder, Inject Burst & Stress DMA Ring
+        composeRule.onNodeWithTag("nav_tab_subsystem_hub").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("subsys_frame_decoder_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_decoded_hex_text").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_inject_burst_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, vm.subsystemHubState.value.injectedBurstCount)
+
+        composeRule.onNodeWithTag("subsys_stress_dma_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(vm.subsystemHubState.value.spiClockMhz >= 24.0f)
+    }
+
+    @Test
+    fun fiveNewSettingsPersistAndDriveCanvasAndArcade() {
+        val vm = composeRule.activity.viewModel
+
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify all 5 new Settings toggles exist & toggle them
+        composeRule.onNodeWithTag("hq_pinpoint_guide_switch").performScrollTo().assertIsOn().performClick()
+        composeRule.onNodeWithTag("haptic_snap_switch").performScrollTo().assertIsOn().performClick()
+        composeRule.onNodeWithTag("velocity_prediction_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("high_gain_magnet_alert_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithTag("neon_grid_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_close_button").performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertFalse(vm.hqPinpointGuideEnabled.value)
+        org.junit.Assert.assertFalse(vm.hapticSnapFeedbackEnabled.value)
+        org.junit.Assert.assertTrue(vm.velocityStrokePredictionEnabled.value)
+        org.junit.Assert.assertTrue(vm.highGainMagnetAlertEnabled.value)
+        org.junit.Assert.assertTrue(vm.neonBlueprintGridEnabled.value)
+
+        // Canvas displays the live PRED +8ms & NEON GRID HUD badges
+        composeRule.onNodeWithTag("canvas_prediction_badge").assertExists()
+        composeRule.onNodeWithTag("canvas_neon_grid_badge").assertExists()
+    }
+
+    @Test
+    fun wacomDeep28StatusesCoilArrayAndDspFilterWork() {
+        composeRule.onNodeWithTag("nav_tab_wacom_eng").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wacom_engineering_screen").assertIsDisplayed()
+
+        // 1. 28-Channel Hardware Status Matrix
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_subsystems_status_card"))
+        composeRule.onNodeWithTag("wacom_subsystems_status_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Wacom 28-Channel Hardware Statuses", substring = true).assertExists()
+        composeRule.onNodeWithText("ALL (28)", substring = true).assertExists()
+
+        // 2. 12x8 Inductive Coil Phase Field Array + Trim Coil / Sweep Phase buttons
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_coil_phase_field_card"))
+        composeRule.onNodeWithTag("wacom_coil_phase_field_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_trim_coil_button").performClick()
+        composeRule.onNodeWithTag("wacom_sweep_phase_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("φ=45°", substring = true).assertExists()
+
+        // 3. Hardware DSP Filter Stage (Raw -> FIR-LP)
+        composeRule.onNodeWithTag("wacom_engineering_screen")
+            .performScrollToNode(hasTestTag("wacom_filter_timing_card"))
+        composeRule.onNodeWithTag("wacom_filter_timing_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("wacom_filter_fir_lp").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FIR-LP Output", substring = true).assertExists()
+    }
+
+    @Test
+    fun subsys24NodesPowerRailsIrqStormDmaFlushAndNvmWork() {
+        val vm = composeRule.activity.viewModel
+
+        // Launch Subsystem Hub via Status "Subsys 24" quick-launch tile
+        composeRule.onNodeWithTag("mode_pill_status").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("status_go_subsys_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("subsystem_hub_screen").assertIsDisplayed()
+
+        // Verify 24 Subsystem Nodes reported on screen & bus scan banner
+        composeRule.onNodeWithText("24 Subsystems", substring = true).assertExists()
+
+        // 1. PMIC Power Rails & 48MHz Clock Tree -> Boost 12V Rail
+        org.junit.Assert.assertFalse(vm.subsystemHubState.value.turboRailBoosted)
+        composeRule.onNodeWithTag("subsys_power_clock_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_turbo_rail_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(vm.subsystemHubState.value.turboRailBoosted)
+        org.junit.Assert.assertEquals(13.20f, vm.subsystemHubState.value.vtxBoostVolts, 0.01f)
+
+        // 2. 32-Slot DMA Ring & IRQ Vector Table -> Trigger IRQ Storm + Flush DMA Ring
+        composeRule.onNodeWithTag("subsys_irq_dma_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_irq_storm_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, vm.subsystemHubState.value.irqStormCount)
+        org.junit.Assert.assertEquals(92, vm.subsystemHubState.value.dmaFillPct)
+
+        composeRule.onNodeWithTag("subsys_flush_dma_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(8, vm.subsystemHubState.value.dmaFillPct)
+
+        // 3. MMIO Register Bank & EEPROM NVM Verifier -> Verify NVM
+        composeRule.onNodeWithTag("subsys_reg_dump_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("subsys_verify_nvm_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, vm.subsystemHubState.value.nvmVerifiedCount)
+    }
+
+    @Test
+    fun liveStudioBottomModeBrushesSwatchesMirrorAndSaveWork() {
+        val vm = composeRule.activity.viewModel
+
+        // Click new "Studio" bottom navigation tab
+        composeRule.onNodeWithTag("nav_tab_live_studio").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("live_studio_screen").assertIsDisplayed()
+
+        // Switch brush to Calligraphy & pick Swatch #2 & toggle Mirror X/Y
+        composeRule.onNodeWithTag("studio_brush_chisel_nib").performScrollTo().performClick()
+        composeRule.onNodeWithTag("studio_swatch_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("studio_mirror_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertEquals(com.example.data.model.StudioBrushStyle.CHISEL_NIB, vm.liveStudioState.value.brushStyle)
+        org.junit.Assert.assertEquals(2, vm.liveStudioState.value.paletteIndex)
+        org.junit.Assert.assertTrue(vm.liveStudioState.value.mirrorSymmetry)
+
+        // Draw a stroke on the Live Studio pad
+        composeRule.onNodeWithTag("live_studio_pad").performScrollTo().performTouchInput {
+            swipe(
+                start = Offset(40f, 60f),
+                end = Offset(width - 40f, height - 60f),
+                durationMillis = 120
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Studio must record drawn segments",
+            vm.liveStudioState.value.segments.isNotEmpty()
+        )
+        org.junit.Assert.assertTrue(vm.liveStudioState.value.strokeCount >= 1)
+
+        // Save Studio session & test Clear button
+        composeRule.onNodeWithTag("studio_save_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("studio_clear_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(vm.liveStudioState.value.segments.isEmpty())
+    }
 }
-
-

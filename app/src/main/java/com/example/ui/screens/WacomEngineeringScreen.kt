@@ -82,10 +82,13 @@ import com.example.ui.components.SPenHoverTouchDeviceResponseCard
 import com.example.ui.components.ShannonEntropyAndAllanVarianceCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.WacomAsicSmithAndLissajousCard
+import com.example.ui.components.WacomCoilPhaseFieldMapCard
 import com.example.ui.components.WacomCrosstalkAndHarmonicCard
 import com.example.ui.components.WacomDieThermalFloorplanCard
+import com.example.ui.components.WacomDualTraceTimingAndFilterCard
 import com.example.ui.components.WacomFirmwareSelfTestBenchCard
 import com.example.ui.components.WacomGestureFsmAndAnomalyLogCard
+import com.example.ui.components.WacomHarmonicSweepAndRegisterCard
 import com.example.ui.components.WacomNibMechanicsCrossSectionCard
 import com.example.ui.components.WacomRawWaveletEyeDiagramCard
 import com.example.ui.components.WacomResonanceSonarAndSweepCard
@@ -130,6 +133,8 @@ fun WacomEngineeringScreen(
     onProbeHardware: () -> Unit,
     onSaveEngineeringReport: () -> Unit,
     onOpenNextLevelDiagnostic: () -> Unit = {},
+    onOpenNibHealthLab: () -> Unit = {},
+    onOpenMagnetMap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -263,6 +268,24 @@ fun WacomEngineeringScreen(
                             Spacer(Modifier.width(5.dp))
                             Text("Save Eng Report")
                         }
+                        OutlinedButton(
+                            onClick = onOpenNibHealthLab,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("wacom_open_nib_health_button")
+                        ) {
+                            Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Nib Health")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenMagnetMap,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("wacom_open_magnet_map_button")
+                        ) {
+                            Icon(Icons.Filled.Memory, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Magnet Map")
+                        }
                         if (superComplexModeEnabled) {
                             Button(
                                 onClick = onOpenNextLevelDiagnostic,
@@ -273,6 +296,46 @@ fun WacomEngineeringScreen(
                                 Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text("Next-Level Lab")
+                            }
+                        }
+                    }
+
+                    // Live EMR Carrier & 12-Bit ADC Pulse Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wacom_carrier_pulse_strip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "EMR %s • ΔB %.1fµT • AR %.2f",
+                                if (emfSnapshot.emrCoilLocked) "LOCK" else "SCAN",
+                                emfSnapshot.deltaUt,
+                                footprintRatio
+                            ),
+                            style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                            color = engAccent
+                        )
+                        Canvas(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(16.dp)
+                        ) {
+                            val barCount = 16
+                            val barW = (size.width / barCount) * 0.65f
+                            val stepX = size.width / barCount
+                            val pts = waveformBuffer.takeLast(barCount)
+                            for (i in 0 until barCount) {
+                                val sampleP = pts.getOrNull(i)?.pressure ?: ((i % 4) * 0.12f)
+                                val barH = (size.height * (0.22f + sampleP.coerceIn(0f, 1f) * 0.78f))
+                                drawRect(
+                                    color = if (sampleP > 0.65f) tertiary else engAccent.copy(alpha = 0.75f),
+                                    topLeft = Offset(i * stepX, size.height - barH),
+                                    size = Size(barW, barH)
+                                )
                             }
                         }
                     }
@@ -307,6 +370,37 @@ fun WacomEngineeringScreen(
                 ),
                 accentColor = engAccent,
                 shape = RoundedCornerShape(if (liquidGlassEnabled) 12.dp else 6.dp)
+            )
+        }
+
+        // 2A. Interactive RLC Harmonic Sweep & 8-Register Silicon Control Card
+        item {
+            WacomHarmonicSweepAndRegisterCard(
+                currentSample = currentSample,
+                emfSnapshot = emfSnapshot,
+                rawMotionPacket = rawMotionPacket,
+                stressMode = stressMode,
+                onSelectStressMode = { mode -> stressMode = mode },
+                liquidGlassEnabled = liquidGlassEnabled
+            )
+        }
+
+        // 2A2. 12x8 Inductive Loop Coil Array & Harmonic Flux Visualizer
+        item {
+            WacomCoilPhaseFieldMapCard(
+                currentSample = currentSample,
+                emfSnapshot = emfSnapshot,
+                stressMode = stressMode,
+                liquidGlassEnabled = liquidGlassEnabled
+            )
+        }
+
+        // 2A3. 4-Stage Hardware DSP Filter & Raw-vs-Filtered Envelope Plotter
+        item {
+            WacomDualTraceTimingAndFilterCard(
+                waveformBuffer = waveformBuffer,
+                stressMode = stressMode,
+                liquidGlassEnabled = liquidGlassEnabled
             )
         }
 

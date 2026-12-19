@@ -83,6 +83,10 @@ import com.example.ui.components.ModeTelemetryMatrixRow
 import com.example.ui.components.RawStylusCaptureOverlay
 import com.example.ui.components.RealTimeTelemetryVisualizationCard
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SubsysFrameDecoderAndLogicCard
+import com.example.ui.components.SubsysIrqVectorAndDmaRingCard
+import com.example.ui.components.SubsysMemoryRegisterDumperCard
+import com.example.ui.components.SubsysPowerDomainAndClockTreeCard
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.VioletTilt
 import com.example.ui.viewmodel.HoverPoint
@@ -121,6 +125,13 @@ fun SubsystemStatusScreen(
     onMotionEvent: (MotionEvent) -> Unit,
     onSaveReport: () -> Unit,
     onOpenNextLevelDiagnostic: () -> Unit = {},
+    onOpenMagnetMap: () -> Unit = {},
+    onInjectTestBurst: () -> Unit = {},
+    onStressDmaRing: () -> Unit = {},
+    onToggleTurboRail: () -> Unit = {},
+    onTriggerIrqStorm: () -> Unit = {},
+    onFlushDmaRing: () -> Unit = {},
+    onVerifyNvm: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -318,6 +329,22 @@ fun SubsystemStatusScreen(
                         )
                     }
 
+                    OutlinedButton(
+                        onClick = onOpenMagnetMap,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .testTag("subsys_open_magnet_map_button")
+                    ) {
+                        Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Magnet Map",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+
                     if (superComplexModeEnabled) {
                         Button(
                             onClick = onOpenNextLevelDiagnostic,
@@ -335,6 +362,45 @@ fun SubsystemStatusScreen(
                         }
                     }
                 }
+
+                // Live Animated SPI DMA Packet Telemetry Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subsys_spi_dma_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "SPI %.0fMHz • DMA %d%% • %.1f°C",
+                            hubState.spiClockMhz,
+                            hubState.dmaFillPct,
+                            dieTempC
+                        ),
+                        style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        color = primary
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(14.dp)
+                    ) {
+                        val cols = 18
+                        val stepX = size.width / cols
+                        for (i in 0 until cols) {
+                            val wave = (0.5f + 0.5f * sin((busPhase * 2f * PI + i * 0.45).toFloat())).coerceIn(0.15f, 1f)
+                            val bh = size.height * wave
+                            drawRoundRect(
+                                color = if (wave > 0.78f) secondary else primary.copy(alpha = 0.65f),
+                                topLeft = Offset(i * stepX, size.height - bh),
+                                size = Size(stepX * 0.62f, bh),
+                                cornerRadius = CornerRadius(2f, 2f)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -348,6 +414,34 @@ fun SubsystemStatusScreen(
             ),
             accentColor = primary,
             shape = RoundedCornerShape(8.dp)
+        )
+
+        // 2B. Live SPI/HID Hex Frame Decoder & 4-Rail Logic Analyzer
+        SubsysFrameDecoderAndLogicCard(
+            hubState = hubState,
+            rawMotionPacket = rawMotionPacket,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onInjectTestBurst = onInjectTestBurst,
+            onStressDmaRing = onStressDmaRing
+        )
+
+        // 2C. PMIC Power Rails & 48MHz Clock Tree
+        SubsysPowerDomainAndClockTreeCard(
+            hubState = hubState,
+            currentSample = currentSample,
+            latencyMetrics = latencyMetrics,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onToggleTurboRail = onToggleTurboRail
+        )
+
+        // 2D. 32-Slot Circular DMA Ring & Kernel IRQ Vector Table
+        SubsysIrqVectorAndDmaRingCard(
+            hubState = hubState,
+            latencyMetrics = latencyMetrics,
+            deviceResponseState = deviceResponseState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onTriggerIrqStorm = onTriggerIrqStorm,
+            onFlushDmaRing = onFlushDmaRing
         )
 
         // 3. Smooth Real-Time Canvas Telemetry Plotter (Pressure + Hover XY/Z + Latency)
@@ -766,6 +860,16 @@ fun SubsystemStatusScreen(
                 }
             }
         }
+
+        // 8. Live MMIO Register Bank & EEPROM NVM Verifier
+        SubsysMemoryRegisterDumperCard(
+            hubState = hubState,
+            nodes = subsystemNodes,
+            rawMotionPacket = rawMotionPacket,
+            emfSnapshot = emfSnapshot,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onVerifyNvm = onVerifyNvm
+        )
     }
 }
 
@@ -980,6 +1084,102 @@ private fun buildWacomSubsystems(
             healthLevel = if (hubState.watchdogArmed) 0 else 1,
             irqCount = baseAck + 64L,
             busNote = "Power management & watchdog supervisor monitors bus lockups and brownout resets."
+        ),
+        WacomSubsystemNode(
+            code = "EEPROM_LUT",
+            title = "EEPROM Factory LUT",
+            category = SubsystemCategory.CAL_MECH,
+            registerHex = "0x3410",
+            statusLabel = if (hubState.nvmVerifiedCount > 0) "VERIFIED" else "LOADED",
+            metricValue = "CHK #${hubState.nvmVerifiedCount} • CRC OK",
+            signalBars = 5,
+            healthLevel = 0,
+            irqCount = baseAck + hubState.nvmVerifiedCount,
+            busNote = "Stores factory coil linearity offsets and per-axis gain trim coefficients."
+        ),
+        WacomSubsystemNode(
+            code = "VTX_CHARGE_PUMP",
+            title = "12V TX Charge Pump",
+            category = SubsystemCategory.RF_EMR,
+            registerHex = "0x3500",
+            statusLabel = if (hubState.turboRailBoosted) "TURBO" else "NOMINAL",
+            metricValue = String.format(Locale.US, "%.2fV BOOST", hubState.vtxBoostVolts),
+            signalBars = 5,
+            healthLevel = if (hubState.turboRailBoosted) 1 else 0,
+            irqCount = baseAck + 92L,
+            busNote = "Step-up charge pump drives high-Q excitation pulses through the display-backplate TX array."
+        ),
+        WacomSubsystemNode(
+            code = "EMI_NOTCH_DSP",
+            title = "50/60Hz Notch DSP",
+            category = SubsystemCategory.RF_EMR,
+            registerHex = "0x1E20",
+            statusLabel = "ACTIVE",
+            metricValue = String.format(Locale.US, "-48dB @ %.1fµT", emfSnapshot.deltaUt),
+            signalBars = if (emfSnapshot.deltaUt < 15f) 5 else 3,
+            healthLevel = if (emfSnapshot.deltaUt < 20f) 0 else 1,
+            irqCount = baseAck + 55L,
+            busNote = "Adaptive biquad notch filter strips OLED DDIC switching noise and AC mains hum."
+        ),
+        WacomSubsystemNode(
+            code = "DMA_SG_RING",
+            title = "32-Slot DMA Ring",
+            category = SubsystemCategory.BUS_IRQ,
+            registerHex = "0x2080",
+            statusLabel = "LOCKFREE",
+            metricValue = "HD:${hubState.dmaRingHead} • ${hubState.dmaFillPct}%",
+            signalBars = if (hubState.dmaFillPct < 85) 5 else 3,
+            healthLevel = 0,
+            irqCount = baseAck + hubState.irqStormCount,
+            busNote = "Circular kernel scatter-gather ring buffers batched coordinate bursts without allocation."
+        ),
+        WacomSubsystemNode(
+            code = "BILIN_SOLVER",
+            title = "10µm SubPx Solver",
+            category = SubsystemCategory.CAL_MECH,
+            registerHex = "0x1F40",
+            statusLabel = "LOCKED",
+            metricValue = "64x64 FINE FIT",
+            signalBars = 5,
+            healthLevel = 0,
+            irqCount = baseAck + 74L,
+            busNote = "Computes 3-coil parabolic centroid to refine pen tip position below 10 micrometer resolution."
+        ),
+        WacomSubsystemNode(
+            code = "PEN_PROTOCOL_ID",
+            title = "Pen Beacon Decoder",
+            category = SubsystemCategory.RF_EMR,
+            registerHex = "0x1908",
+            statusLabel = if (ipadStylusModeEnabled) "AES 2.0" else "EMR GEN4",
+            metricValue = "ID:0x4E20 • ${currentSample.toolKind.name.take(4)}",
+            signalBars = 5,
+            healthLevel = 0,
+            irqCount = baseAck + 18L,
+            busNote = "Identifies stylus silicon revision, eraser polarity flip, and side-switch bitmask."
+        ),
+        WacomSubsystemNode(
+            code = "IRQ_COALESCER",
+            title = "NAPI IRQ Coalescer",
+            category = SubsystemCategory.BUS_IRQ,
+            registerHex = "0x2410",
+            statusLabel = if (hubState.irqStormCount > 0) "BURST" else "IDLE",
+            metricValue = "${hubState.irqStormCount} storms",
+            signalBars = if (hubState.irqStormCount > 0) 5 else 4,
+            healthLevel = 0,
+            irqCount = baseAck + hubState.irqStormCount * 16L,
+            busNote = "Coalesces micro-interrupts under high-speed flick strokes to prevent CPU wake storms."
+        ),
+        WacomSubsystemNode(
+            code = "XTAL_PLL_48M",
+            title = "48MHz XTAL Clock",
+            category = SubsystemCategory.BUS_IRQ,
+            registerHex = "0x3E10",
+            statusLabel = "LOCKED",
+            metricValue = String.format(Locale.US, "±%.1f ppm", hubState.clockDriftPpm),
+            signalBars = 5,
+            healthLevel = 0,
+            irqCount = baseAck + 21L,
+            busNote = "Precision crystal oscillator disciplines SPI clock dividers and EMR carrier synthesis."
         )
     )
 }

@@ -65,9 +65,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.ArcadeCityMap
 import com.example.data.model.ArcadeSubMode
 import com.example.data.model.PenArcadeState
 import com.example.data.model.StylusTelemetrySample
+import com.example.hardware.CityRaceMaps
 import com.example.ui.components.CockpitCellData
 import com.example.ui.components.ModeTelemetryMatrixRow
 import com.example.ui.components.RawStylusCaptureOverlay
@@ -84,7 +86,9 @@ import java.util.Locale
 fun PenArcadeScreen(
     arcadeState: PenArcadeState,
     currentSample: StylusTelemetrySample,
+    hqPinpointGuideEnabled: Boolean = true,
     onSelectSubMode: (ArcadeSubMode) -> Unit,
+    onSelectCity: (ArcadeCityMap) -> Unit = {},
     onRollRandomDare: () -> Unit,
     onMotionEvent: (width: Float, height: Float, event: MotionEvent) -> Unit,
     onResetArcade: () -> Unit,
@@ -104,6 +108,7 @@ fun PenArcadeScreen(
         ArcadeSubMode.DARE_ROULETTE -> tertiary
         ArcadeSubMode.HOVER_DEFUSE -> errorColor
         ArcadeSubMode.TILT_SLALOM -> secondary
+        ArcadeSubMode.CITY_HQ_RACE -> primary
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "arcade_pulse")
@@ -198,6 +203,7 @@ fun PenArcadeScreen(
                             ArcadeSubMode.DARE_ROULETTE -> tertiary
                             ArcadeSubMode.HOVER_DEFUSE -> errorColor
                             ArcadeSubMode.TILT_SLALOM -> secondary
+                            ArcadeSubMode.CITY_HQ_RACE -> primary
                         }
                         val chipIcon = when (mode) {
                             ArcadeSubMode.TARGET_BLITZ -> Icons.Filled.GpsFixed
@@ -205,6 +211,7 @@ fun PenArcadeScreen(
                             ArcadeSubMode.DARE_ROULETTE -> Icons.Filled.Casino
                             ArcadeSubMode.HOVER_DEFUSE -> Icons.Filled.Layers
                             ArcadeSubMode.TILT_SLALOM -> Icons.Filled.Explore
+                            ArcadeSubMode.CITY_HQ_RACE -> Icons.Filled.Explore
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -314,6 +321,18 @@ fun PenArcadeScreen(
                         )
                     }
                 }
+                if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE) {
+                    val activeTrack = CityRaceMaps.trackFor(arcadeState.selectedCity)
+                    CityMapSelectorCard(
+                        selectedCity = arcadeState.selectedCity,
+                        bestRaceMs = arcadeState.cityBestRaceMs,
+                        hqWins = arcadeState.cityHqWins,
+                        checkpointsHit = arcadeState.cityCheckpointsHit,
+                        totalCheckpoints = activeTrack.checkpoints.size.coerceAtLeast(1),
+                        lastStarRating = arcadeState.cityLastStarRating,
+                        onSelectCity = onSelectCity
+                    )
+                }
             }
         }
 
@@ -321,25 +340,42 @@ fun PenArcadeScreen(
         ModeTelemetryMatrixRow(
             cells = listOf(
                 CockpitCellData("SCORE", "${arcadeState.score}", secondary),
-                CockpitCellData("COMBO", "${arcadeState.combo}x", primary),
+                CockpitCellData(
+                    label = if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE) "HQ WINS" else "COMBO",
+                    value = if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE) "${arcadeState.cityHqWins}" else "${arcadeState.combo}x",
+                    color = primary
+                ),
                 CockpitCellData(
                     label = when (arcadeState.subMode) {
                         ArcadeSubMode.DARE_ROULETTE -> "DARES"
                         ArcadeSubMode.HOVER_DEFUSE -> "CORES"
                         ArcadeSubMode.TILT_SLALOM -> "GATES"
+                        ArcadeSubMode.CITY_HQ_RACE -> "HITS"
                         else -> "POPS"
                     },
                     value = when (arcadeState.subMode) {
                         ArcadeSubMode.DARE_ROULETTE -> "${arcadeState.daresCleared}"
                         ArcadeSubMode.HOVER_DEFUSE -> "${arcadeState.coresDefused}"
                         ArcadeSubMode.TILT_SLALOM -> "${arcadeState.slalomGatesPassed}"
+                        ArcadeSubMode.CITY_HQ_RACE -> "${arcadeState.cityBuildingsHit}"
                         else -> "${arcadeState.targetsPopped}"
                     },
-                    color = tertiary
+                    color = if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE && arcadeState.cityBuildingsHit > 0) errorColor else tertiary
                 ),
                 CockpitCellData(
-                    label = if (arcadeState.lastReactionMs > 0L) "REACT" else "FORCE",
-                    value = if (arcadeState.lastReactionMs > 0L) "${arcadeState.lastReactionMs}ms" else "${currentSample.pressureLevel4096}",
+                    label = when {
+                        arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE -> "TIME"
+                        arcadeState.lastReactionMs > 0L -> "REACT"
+                        else -> "FORCE"
+                    },
+                    value = when {
+                        arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE -> {
+                            val ms = if (arcadeState.cityRaceElapsedMs > 0L) arcadeState.cityRaceElapsedMs else arcadeState.cityBestRaceMs
+                            if (ms > 0L) String.format(Locale.US, "%.2fs", ms / 1000.0) else "0.00s"
+                        }
+                        arcadeState.lastReactionMs > 0L -> "${arcadeState.lastReactionMs}ms"
+                        else -> "${currentSample.pressureLevel4096}"
+                    },
                     color = VioletTilt
                 )
             ),
@@ -347,14 +383,17 @@ fun PenArcadeScreen(
             shape = RoundedCornerShape(8.dp)
         )
 
-        // 3. Interactive Arcade Particle & Target Arena
+        // 3. Interactive Arcade Particle & Target Arena (or Giant 3D City Maze Map)
+        val surfaceColor = MaterialTheme.colorScheme.surface
+        val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+        val onSurfaceColor = MaterialTheme.colorScheme.onSurface
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = bgColor,
             border = BorderStroke(1.5.dp, modeAccent.copy(alpha = 0.85f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE) 425.dp else 210.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -379,36 +418,38 @@ fun PenArcadeScreen(
                         gy += step
                     }
 
-                    // Spark Ribbon & Particle Trail
-                    val sparks = arcadeState.sparks
-                    if (sparks.size >= 2) {
-                        val ribbon = Path()
-                        sparks.forEachIndexed { idx, sp ->
-                            val sx = sp.normX * w
-                            val sy = sp.normY * h
-                            if (idx == 0) ribbon.moveTo(sx, sy) else ribbon.lineTo(sx, sy)
+                    if (arcadeState.subMode != ArcadeSubMode.CITY_HQ_RACE) {
+                        // Spark Ribbon & Particle Trail
+                        val sparks = arcadeState.sparks
+                        if (sparks.size >= 2) {
+                            val ribbon = Path()
+                            sparks.forEachIndexed { idx, sp ->
+                                val sx = sp.normX * w
+                                val sy = sp.normY * h
+                                if (idx == 0) ribbon.moveTo(sx, sy) else ribbon.lineTo(sx, sy)
+                            }
+                            drawPath(
+                                path = ribbon,
+                                color = modeAccent.copy(alpha = 0.65f),
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
                         }
-                        drawPath(
-                            path = ribbon,
-                            color = modeAccent.copy(alpha = 0.65f),
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
 
-                    sparks.forEachIndexed { idx, sp ->
-                        val frac = (idx + 1).toFloat() / sparks.size.coerceAtLeast(1).toFloat()
-                        val col = when (idx % 4) {
-                            0 -> primary
-                            1 -> secondary
-                            2 -> VioletTilt
-                            else -> tertiary
+                        sparks.forEachIndexed { idx, sp ->
+                            val frac = (idx + 1).toFloat() / sparks.size.coerceAtLeast(1).toFloat()
+                            val col = when (idx % 4) {
+                                0 -> primary
+                                1 -> secondary
+                                2 -> VioletTilt
+                                else -> tertiary
+                            }
+                            val center = Offset(sp.normX * w, sp.normY * h)
+                            drawCircle(
+                                color = col.copy(alpha = (frac * 0.55f).coerceIn(0.08f, 0.65f)),
+                                radius = sp.radius * (0.45f + frac * 0.65f),
+                                center = center
+                            )
                         }
-                        val center = Offset(sp.normX * w, sp.normY * h)
-                        drawCircle(
-                            color = col.copy(alpha = (frac * 0.55f).coerceIn(0.08f, 0.65f)),
-                            radius = sp.radius * (0.45f + frac * 0.65f),
-                            center = center
-                        )
                     }
 
                     // Last pop burst shockwave ring
@@ -428,6 +469,24 @@ fun PenArcadeScreen(
 
                     // Active Target in Target Blitz, Hover Defuse, and Tilt Slalom
                     when (arcadeState.subMode) {
+                        ArcadeSubMode.CITY_HQ_RACE -> {
+                            val track = CityRaceMaps.trackFor(arcadeState.selectedCity)
+                            drawCityHqRaceMap(
+                                track = track,
+                                arcadeState = arcadeState,
+                                pulseScale = pulseScale,
+                                hqPinpointGuideEnabled = hqPinpointGuideEnabled,
+                                primary = primary,
+                                secondary = secondary,
+                                tertiary = tertiary,
+                                errorColor = errorColor,
+                                surfaceColor = surfaceColor,
+                                surfaceVariantColor = surfaceVariantColor,
+                                onSurfaceColor = onSurfaceColor,
+                                outlineColor = outline
+                            )
+                        }
+
                         ArcadeSubMode.TARGET_BLITZ -> {
                             val tx = arcadeState.targetNormX * w
                             val ty = arcadeState.targetNormY * h
@@ -529,13 +588,53 @@ fun PenArcadeScreen(
                     }
                 }
 
+                if (arcadeState.subMode == ArcadeSubMode.CITY_HQ_RACE) {
+                    val activeTrack = CityRaceMaps.trackFor(arcadeState.selectedCity)
+                    val (pScreenX, pScreenY) = CityRaceMaps.isoProject(arcadeState.cityPlayerU, arcadeState.cityPlayerV)
+                    val (hScreenX, hScreenY) = CityRaceMaps.isoProject(activeTrack.hqNormX, activeTrack.hqNormY)
+                    val bearingArrow = when {
+                        hScreenX > pScreenX + 0.06f && hScreenY < pScreenY - 0.06f -> "↗"
+                        hScreenX < pScreenX - 0.06f && hScreenY < pScreenY - 0.06f -> "↖"
+                        hScreenX > pScreenX + 0.06f && hScreenY > pScreenY + 0.06f -> "↘"
+                        hScreenX < pScreenX - 0.06f && hScreenY > pScreenY + 0.06f -> "↙"
+                        hScreenX > pScreenX + 0.06f -> "→"
+                        hScreenX < pScreenX - 0.06f -> "←"
+                        hScreenY < pScreenY - 0.06f -> "↑"
+                        else -> "↓"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = surfaceColor.copy(alpha = 0.90f),
+                        border = BorderStroke(1.2.dp, errorColor.copy(alpha = 0.85f)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .testTag("arcade_hq_pinpoint_hud")
+                    ) {
+                        Text(
+                            text = if (hqPinpointGuideEnabled) {
+                                "HQ PINPOINT • ${arcadeState.cityDistanceMeters}m $bearingArrow"
+                            } else {
+                                "GOOGLE HQ • ${arcadeState.cityDistanceMeters}m"
+                            },
+                            style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                            color = errorColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
                 Text(
                     text = when (arcadeState.subMode) {
                         ArcadeSubMode.TARGET_BLITZ -> "${arcadeState.targetRule} • Popped: ${arcadeState.targetsPopped}"
                         ArcadeSubMode.FORCE_RIBBON -> String.format(Locale.US, "PARTICLE SYNTH • Sparks: %d", arcadeState.totalParticlesEmitted)
                         ArcadeSubMode.DARE_ROULETTE -> "${arcadeState.activeDare.title} • ${arcadeState.dareProgressPct}%"
                         ArcadeSubMode.HOVER_DEFUSE -> "HOVER CORE WITHOUT TOUCHING • Defused: ${arcadeState.coresDefused}"
-                        ArcadeSubMode.TILT_SLALOM -> "SWIPE GATE WITH TILT ≥${arcadeState.gateTargetTiltDeg.toInt()}° • Gates: ${arcadeState.slalomGatesPassed}"
+                        ArcadeSubMode.TILT_SLALOM -> "SWIPE THROUGH SLALOM GATES WITH TILT ≥${arcadeState.gateTargetTiltDeg.toInt()}° • Gates: ${arcadeState.slalomGatesPassed}"
+                        ArcadeSubMode.CITY_HQ_RACE -> {
+                            val t = CityRaceMaps.trackFor(arcadeState.selectedCity)
+                            "3D MAZE • CP ${arcadeState.cityCheckpointsHit}/${t.checkpoints.size.coerceAtLeast(1)} • STEER STREETS TO GOOGLE HQ!"
+                        }
                     },
                     style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     color = modeAccent,

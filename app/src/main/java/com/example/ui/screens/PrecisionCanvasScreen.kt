@@ -143,6 +143,11 @@ fun PrecisionCanvasScreen(
     canvasBrushFx: CanvasBrushFx = CanvasBrushFx.STANDARD,
     caliperStats: CanvasCaliperStats = CanvasCaliperStats(),
     onSelectBrushFx: (CanvasBrushFx) -> Unit = {},
+    pressureCurveSynced: Boolean = false,
+    onOpenCurveLab: () -> Unit = {},
+    velocityPredictionEnabled: Boolean = false,
+    highGainMagnetAlertEnabled: Boolean = false,
+    neonGridEnabled: Boolean = false,
     onCanvasSizeChanged: (Float, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -461,6 +466,41 @@ fun PrecisionCanvasScreen(
                                 modifier = Modifier.testTag("canvas_calibration_badge")
                             )
                         }
+                        if (!basicModeEnabled) {
+                            val lutAccent = if (pressureCurveSynced) MaterialTheme.colorScheme.secondary else VioletTilt
+                            StatusBadge(
+                                text = if (pressureCurveSynced) "CURVE LUT ✓" else "CURVE LUT",
+                                color = lutAccent,
+                                compact = useCompactHudBadges,
+                                modifier = Modifier
+                                    .clickable { onOpenCurveLab() }
+                                    .testTag("canvas_open_curve_lut_chip")
+                            )
+                            if (velocityPredictionEnabled) {
+                                StatusBadge(
+                                    text = "PRED +8ms",
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    compact = useCompactHudBadges,
+                                    modifier = Modifier.testTag("canvas_prediction_badge")
+                                )
+                            }
+                            if (neonGridEnabled) {
+                                StatusBadge(
+                                    text = "NEON GRID",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    compact = useCompactHudBadges,
+                                    modifier = Modifier.testTag("canvas_neon_grid_badge")
+                                )
+                            }
+                            if (highGainMagnetAlertEnabled && kotlin.math.abs(emfSnapshot.deltaUt) >= 4f) {
+                                StatusBadge(
+                                    text = String.format(Locale.US, "MAG %.1fµT!", emfSnapshot.deltaUt),
+                                    color = MaterialTheme.colorScheme.error,
+                                    compact = useCompactHudBadges,
+                                    modifier = Modifier.testTag("canvas_high_gain_mag_badge")
+                                )
+                            }
+                        }
                     }
 
                     Text(
@@ -737,6 +777,29 @@ fun PrecisionCanvasScreen(
                                 )
                             }
                         }
+                    } else if (neonGridEnabled && !basicModeEnabled) {
+                        // Neon Blueprint CAD Grid (glowing major + crisp half-step minor mesh)
+                        val subStep = step * 0.5f
+                        var sx = subStep
+                        while (sx < w) {
+                            drawLine(hoverColor.copy(alpha = 0.10f), Offset(sx, 0f), Offset(sx, h), strokeWidth = 0.8f)
+                            sx += subStep
+                        }
+                        var sy = subStep
+                        while (sy < h) {
+                            drawLine(hoverColor.copy(alpha = 0.10f), Offset(0f, sy), Offset(w, sy), strokeWidth = 0.8f)
+                            sy += subStep
+                        }
+                        var gx = step
+                        while (gx < w) {
+                            drawLine(hoverColor.copy(alpha = 0.34f), Offset(gx, 0f), Offset(gx, h), strokeWidth = 1.6f)
+                            gx += step
+                        }
+                        var gy = step
+                        while (gy < h) {
+                            drawLine(hoverColor.copy(alpha = 0.34f), Offset(0f, gy), Offset(w, gy), strokeWidth = 1.6f)
+                            gy += step
+                        }
                     } else {
                         // Precision millimeter-style grid
                         var gx = step
@@ -1011,6 +1074,68 @@ fun PrecisionCanvasScreen(
                                 cap = StrokeCap.Round
                             )
                             drawCircle(color = tiltRingColor, radius = 3.5.dp.toPx(), center = Offset(nx, ny))
+                        }
+
+                        // Velocity +8ms Lookahead Stroke Prediction Vector
+                        if (velocityPredictionEnabled && !basicModeEnabled && currentSample.isContact) {
+                            val lastSeg = strokeSegments.lastOrNull()
+                            val vx = if (lastSeg != null) lastSeg.endX - lastSeg.startX else kotlin.math.cos(currentSample.orientationRad.toDouble()).toFloat()
+                            val vy = if (lastSeg != null) lastSeg.endY - lastSeg.startY else kotlin.math.sin(currentSample.orientationRad.toDouble()).toFloat()
+                            val mag = kotlin.math.hypot(vx.toDouble(), vy.toDouble()).toFloat()
+                            if (mag > 0.001f) {
+                                val lookaheadLen = (currentSample.velocityPxMs * 8f)
+                                    .coerceIn(14.dp.toPx(), 64.dp.toPx())
+                                val px = (cx + (vx / mag) * lookaheadLen).coerceIn(0f, w)
+                                val py = (cy + (vy / mag) * lookaheadLen).coerceIn(0f, h)
+                                drawLine(
+                                    color = normalStrokeColor.copy(alpha = 0.85f),
+                                    start = Offset(cx, cy),
+                                    end = Offset(px, py),
+                                    strokeWidth = 2.2.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f)),
+                                    cap = StrokeCap.Round
+                                )
+                                drawCircle(
+                                    color = normalStrokeColor.copy(alpha = 0.85f),
+                                    radius = 5.5.dp.toPx(),
+                                    center = Offset(px, py),
+                                    style = Stroke(width = 1.8.dp.toPx())
+                                )
+                            }
+                        }
+
+                        // Corner Live Force & Tilt Azimuth Mini-Gauge
+                        if (!basicModeEnabled && !ultraCompactViewport && w > 120f && h > 120f) {
+                            val gaugeR = 17.dp.toPx()
+                            val gx = w - gaugeR - 10.dp.toPx()
+                            val gy = gaugeR + 10.dp.toPx()
+                            drawCircle(
+                                color = gridColor.copy(alpha = 0.45f),
+                                radius = gaugeR,
+                                center = Offset(gx, gy),
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                            drawArc(
+                                color = normalStrokeColor,
+                                startAngle = -90f,
+                                sweepAngle = (currentSample.pressure.coerceIn(0f, 1f) * 360f),
+                                useCenter = false,
+                                topLeft = Offset(gx - gaugeR, gy - gaugeR),
+                                size = Size(gaugeR * 2f, gaugeR * 2f),
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            val tRad = Math.toRadians((currentSample.orientationDeg - 90f).toDouble())
+                            val tLen = gaugeR * 0.72f
+                            drawLine(
+                                color = tiltRingColor,
+                                start = Offset(gx, gy),
+                                end = Offset(
+                                    gx + kotlin.math.cos(tRad).toFloat() * tLen,
+                                    gy + kotlin.math.sin(tRad).toFloat() * tLen
+                                ),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
                         }
                     }
 

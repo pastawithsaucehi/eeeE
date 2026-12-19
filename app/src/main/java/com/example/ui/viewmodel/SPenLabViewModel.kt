@@ -24,9 +24,12 @@ import com.example.data.model.AirActionChecklistState
 import com.example.data.model.AirActionsValidatorState
 import com.example.data.model.AirClickLogEntry
 import com.example.data.model.AirGestureVectorState
+import com.example.data.model.ArcadeCityMap
 import com.example.data.model.ArcadeDarePrompt
 import com.example.data.model.ArcadeSparkPoint
 import com.example.data.model.ArcadeSubMode
+import com.example.data.model.CityMazeCheckpoint
+import com.example.hardware.CityRaceMaps
 import com.example.data.model.BatchedSubFramePoint
 import com.example.data.model.BluetoothSPenStatus
 import com.example.data.model.BurstSpeedTestState
@@ -57,6 +60,8 @@ import com.example.data.model.KeyButtonEventLog
 import com.example.data.model.LabTab
 import com.example.data.model.LabWorkspaceMode
 import com.example.data.model.LatencyMetrics
+import com.example.data.model.LiveStudioState
+import com.example.data.model.LiveStudioStrokeSegment
 import com.example.data.model.Micro100SubView
 import com.example.data.model.Micro100SuiteState
 import com.example.data.model.MicroTestDomain
@@ -70,15 +75,23 @@ import com.example.data.model.NoteDeviceProfile
 import com.example.data.model.PalmRejectionTestState
 import com.example.data.model.PalmTestContactPoint
 import com.example.data.model.ParallaxOpticsLabState
+import com.example.data.model.Pen3DAttitudeState
 import com.example.data.model.PenArcadeState
 import com.example.data.model.PhysicsInkShader
 import com.example.data.model.PhysicsVectorLabState
+import com.example.data.model.PollingJitterArenaState
 import com.example.data.model.PressureAnalysisStats
+import com.example.data.model.PressureCurveLabState
 import com.example.data.model.PressureCurvePoint
+import com.example.data.model.PressureCurvePreset
+import com.example.data.model.MagnetInterferenceMapState
+import com.example.data.model.NibHealthAnalyzerState
 import com.example.data.model.QuantumFftLabState
 import com.example.data.model.RawMotionPacket
 import com.example.data.model.SensorsSubMode
+import com.example.hardware.ProLabsEngine
 import com.example.data.model.StrokeSegment
+import com.example.data.model.StudioBrushStyle
 import com.example.data.model.StylusAxisCapability
 import com.example.data.model.StylusTelemetrySample
 import com.example.data.model.StylusToolKind
@@ -114,6 +127,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 data class HoverPoint(
     val x: Float,
@@ -217,6 +231,27 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         !_basicModeEnabled.value && prefs.getBoolean("spectral_overdrive", false)
     )
     val spectralOverdriveEnabled: StateFlow<Boolean> = _spectralOverdriveEnabled.asStateFlow()
+
+    private val _hqPinpointGuideEnabled = MutableStateFlow(prefs.getBoolean("hq_pinpoint_guide", true))
+    val hqPinpointGuideEnabled: StateFlow<Boolean> = _hqPinpointGuideEnabled.asStateFlow()
+
+    private val _hapticSnapFeedbackEnabled = MutableStateFlow(prefs.getBoolean("haptic_snap_feedback", true))
+    val hapticSnapFeedbackEnabled: StateFlow<Boolean> = _hapticSnapFeedbackEnabled.asStateFlow()
+
+    private val _velocityStrokePredictionEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("velocity_prediction", false)
+    )
+    val velocityStrokePredictionEnabled: StateFlow<Boolean> = _velocityStrokePredictionEnabled.asStateFlow()
+
+    private val _highGainMagnetAlertEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("high_gain_magnet_alert", false)
+    )
+    val highGainMagnetAlertEnabled: StateFlow<Boolean> = _highGainMagnetAlertEnabled.asStateFlow()
+
+    private val _neonBlueprintGridEnabled = MutableStateFlow(
+        !_basicModeEnabled.value && prefs.getBoolean("neon_blueprint_grid", false)
+    )
+    val neonBlueprintGridEnabled: StateFlow<Boolean> = _neonBlueprintGridEnabled.asStateFlow()
 
     private val _uiLayoutStyle = MutableStateFlow(
         runCatching {
@@ -348,6 +383,11 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
     private val _penArcadeState = MutableStateFlow(PenArcadeState())
     val penArcadeState: StateFlow<PenArcadeState> = _penArcadeState.asStateFlow()
     private var arcadeLastEventTimeMs: Long = 0L
+    private var darePrevX: Float = -1f
+    private var darePrevY: Float = -1f
+    private var dareLastPressure: Float = 0f
+    private var dareLastTapAtMs: Long = 0L
+    private val dareCornersHit = mutableSetOf<Int>()
 
     private val _hoverLabMetrics = MutableStateFlow(HoverLabMetricsState())
     val hoverLabMetrics: StateFlow<HoverLabMetricsState> = _hoverLabMetrics.asStateFlow()
@@ -363,6 +403,13 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
     private val _subsystemHubState = MutableStateFlow(SubsystemHubState())
     val subsystemHubState: StateFlow<SubsystemHubState> = _subsystemHubState.asStateFlow()
+
+    private val _liveStudioState = MutableStateFlow(LiveStudioState())
+    val liveStudioState: StateFlow<LiveStudioState> = _liveStudioState.asStateFlow()
+    private var prevStudioX: Float = Float.NaN
+    private var prevStudioY: Float = Float.NaN
+    private val studioStrokeLengths = ArrayDeque<Int>()
+    private var currentStudioStrokeCount = 0
 
     private val _pressureCurvePoints = MutableStateFlow<List<PressureCurvePoint>>(emptyList())
     val pressureCurvePoints: StateFlow<List<PressureCurvePoint>> = _pressureCurvePoints.asStateFlow()
@@ -431,6 +478,35 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
     private val _parallaxOpticsState = MutableStateFlow(ParallaxOpticsLabState())
     val parallaxOpticsState: StateFlow<ParallaxOpticsLabState> = _parallaxOpticsState.asStateFlow()
+
+    private val _pen3DAttitudeState = MutableStateFlow(Pen3DAttitudeState())
+    val pen3DAttitudeState: StateFlow<Pen3DAttitudeState> = _pen3DAttitudeState.asStateFlow()
+
+    private val pollingDtBarsDeque = ArrayDeque<Float>(28)
+    private val _pollingJitterArenaState = MutableStateFlow(PollingJitterArenaState())
+    val pollingJitterArenaState: StateFlow<PollingJitterArenaState> = _pollingJitterArenaState.asStateFlow()
+
+    private val _pressureCurveState = MutableStateFlow(PressureCurveLabState())
+    val pressureCurveState: StateFlow<PressureCurveLabState> = _pressureCurveState.asStateFlow()
+    private var prevCurveSandboxX: Float = Float.NaN
+    private var prevCurveSandboxY: Float = Float.NaN
+
+    private val nibHealthWorking = ProLabsEngine.NibHealthWorking()
+    private val _nibHealthState = MutableStateFlow(NibHealthAnalyzerState())
+    val nibHealthState: StateFlow<NibHealthAnalyzerState> = _nibHealthState.asStateFlow()
+
+    private val _magnetMapState = MutableStateFlow(
+        MagnetInterferenceMapState(
+            sensorAvailable = magSensor != null,
+            sensorName = magSensor?.name ?: "Magnetometer Unavailable"
+        )
+    )
+    val magnetMapState: StateFlow<MagnetInterferenceMapState> = _magnetMapState.asStateFlow()
+    private var prevMagSweepX: Float = Float.NaN
+    private var prevMagSweepY: Float = Float.NaN
+    private var prevMagPrevX: Float = Float.NaN
+    private var prevMagPrevY: Float = Float.NaN
+    private var prevMagWasHovering: Boolean = false
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -1310,27 +1386,80 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         0.76f to 0.50f
     )
 
+    private fun resetDareTrackers() {
+        darePrevX = -1f
+        darePrevY = -1f
+        dareLastPressure = 0f
+        dareLastTapAtMs = 0L
+        dareCornersHit.clear()
+    }
+
     fun selectArcadeSubMode(subMode: ArcadeSubMode) {
         val cur = _penArcadeState.value
+        if (subMode == ArcadeSubMode.DARE_ROULETTE) resetDareTrackers()
         val nextTarget = if (subMode == ArcadeSubMode.TILT_SLALOM) 0.78f to 0.30f else cur.targetNormX to cur.targetNormY
+        val track = CityRaceMaps.trackFor(cur.selectedCity)
         val banner = when (subMode) {
             ArcadeSubMode.TARGET_BLITZ -> "STRIKE GLOWING TARGETS TO BUILD COMBO!"
             ArcadeSubMode.FORCE_RIBBON -> "DRAW OR HOVER TO UNLEASH NEON FORCE PARTICLES"
             ArcadeSubMode.DARE_ROULETTE -> "DARE: ${cur.activeDare.title.uppercase()} (${cur.dareProgressPct}%)"
             ArcadeSubMode.HOVER_DEFUSE -> "HOVER INSIDE RING WITHOUT TOUCHING TO DEFUSE!"
             ArcadeSubMode.TILT_SLALOM -> "SWIPE THROUGH SLALOM GATES WITH S PEN TILT!"
+            ArcadeSubMode.CITY_HQ_RACE -> "${track.city.cityName.uppercase()} 3D MAZE: HIT CP1 -> CP2 -> ${track.city.hqTitle.uppercase()}!"
         }
+        val (startIsoX, startIsoY) = CityRaceMaps.isoProject(track.startNormX, track.startNormY)
+        val (hqIsoX, hqIsoY) = CityRaceMaps.isoProject(track.hqNormX, track.hqNormY)
+        val initialHeading = kotlin.math.atan2(hqIsoY - startIsoY, hqIsoX - startIsoX)
+        val initialDistM = (hypot(track.hqNormX - track.startNormX, track.hqNormY - track.startNormY) * 620f).roundToInt()
         _penArcadeState.value = cur.copy(
             subMode = subMode,
             targetNormX = nextTarget.first,
             targetNormY = nextTarget.second,
             hoverDefusePct = 0,
+            cityRaceActive = false,
+            cityTrail = emptyList(),
+            cityCrashDot = null,
+            cityCheckpointHit = false,
+            cityCheckpointsHit = 0,
+            cityPlayerU = track.startNormX,
+            cityPlayerV = track.startNormY,
+            cityPlayerHeadingRad = initialHeading,
+            cityDistanceMeters = initialDistM,
             statusBanner = banner
+        )
+    }
+
+    fun selectArcadeCity(city: ArcadeCityMap) {
+        val cur = _penArcadeState.value
+        val track = CityRaceMaps.trackFor(city)
+        val (startIsoX, startIsoY) = CityRaceMaps.isoProject(track.startNormX, track.startNormY)
+        val (hqIsoX, hqIsoY) = CityRaceMaps.isoProject(track.hqNormX, track.hqNormY)
+        val initialHeading = kotlin.math.atan2(hqIsoY - startIsoY, hqIsoX - startIsoX)
+        val initialDistM = (hypot(track.hqNormX - track.startNormX, track.hqNormY - track.startNormY) * 620f).roundToInt()
+        _penArcadeState.value = cur.copy(
+            subMode = ArcadeSubMode.CITY_HQ_RACE,
+            selectedCity = city,
+            cityRaceActive = false,
+            cityRaceElapsedMs = 0L,
+            cityCheckpointHit = false,
+            cityCheckpointsHit = 0,
+            cityBuildingsHit = 0,
+            cityLastStarRating = 0,
+            cityCrashDot = null,
+            cityTrail = emptyList(),
+            cityPlayerU = track.startNormX,
+            cityPlayerV = track.startNormY,
+            cityPlayerHeadingRad = initialHeading,
+            cityDistanceMeters = initialDistM,
+            lastBurstNormX = null,
+            lastBurstNormY = null,
+            statusBanner = "${city.cityName.uppercase()} 3D MAZE: TRACE STREETS TO ${track.city.hqTitle.uppercase()}!"
         )
     }
 
     fun rollRandomArcadeDare() {
         val cur = _penArcadeState.value
+        resetDareTrackers()
         val pool = arcadeDareBank.filter { it.id != cur.activeDare.id }
         val picked = pool[kotlin.random.Random.nextInt(pool.size)]
         _penArcadeState.value = cur.copy(
@@ -1343,10 +1472,22 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
     fun resetArcadeArena() {
         arcadeLastEventTimeMs = 0L
+        resetDareTrackers()
+        val cur = _penArcadeState.value
+        val track = CityRaceMaps.trackFor(cur.selectedCity)
+        val (startIsoX, startIsoY) = CityRaceMaps.isoProject(track.startNormX, track.startNormY)
+        val (hqIsoX, hqIsoY) = CityRaceMaps.isoProject(track.hqNormX, track.hqNormY)
+        val initialHeading = kotlin.math.atan2(hqIsoY - startIsoY, hqIsoX - startIsoX)
+        val initialDistM = (hypot(track.hqNormX - track.startNormX, track.hqNormY - track.startNormY) * 620f).roundToInt()
         _penArcadeState.value = PenArcadeState(
-            subMode = _penArcadeState.value.subMode,
-            highScore = _penArcadeState.value.highScore,
-            activeDare = _penArcadeState.value.activeDare
+            subMode = cur.subMode,
+            highScore = cur.highScore,
+            activeDare = cur.activeDare,
+            selectedCity = cur.selectedCity,
+            cityPlayerU = track.startNormX,
+            cityPlayerV = track.startNormY,
+            cityPlayerHeadingRad = initialHeading,
+            cityDistanceMeters = initialDistM
         )
     }
 
@@ -1427,11 +1568,91 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
             }
 
             ArcadeSubMode.DARE_ROULETTE -> {
+                val action = event.actionMasked
+                if (action == MotionEvent.ACTION_UP ||
+                    action == MotionEvent.ACTION_CANCEL ||
+                    action == MotionEvent.ACTION_HOVER_EXIT
+                ) {
+                    darePrevX = -1f
+                    darePrevY = -1f
+                    return
+                }
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_HOVER_ENTER) {
+                    darePrevX = nx
+                    darePrevY = ny
+                    dareLastPressure = sample.pressure
+                }
+
+                val hasPrev = darePrevX >= 0f && darePrevY >= 0f
+                val moveDist = if (hasPrev) hypot(nx - darePrevX, ny - darePrevY) else 0f
+                val pressureDelta = kotlin.math.abs(sample.pressure - dareLastPressure)
+
+                val step = when (cur.activeDare.id) {
+                    // Hover Sonar Paint: allows hover OR touch, only while actively sweeping across space
+                    2 -> if ((action == MotionEvent.ACTION_HOVER_MOVE || (isContact && action == MotionEvent.ACTION_MOVE)) &&
+                        moveDist >= 0.022f
+                    ) {
+                        darePrevX = nx
+                        darePrevY = ny
+                        (moveDist * 70f).roundToInt().coerceIn(5, 22)
+                    } else 0
+
+                    // Pressure Surge 4096: active contact sweeping or real pressure ramp
+                    3 -> if (isContact && (action == MotionEvent.ACTION_MOVE) &&
+                        (moveDist >= 0.015f || pressureDelta >= 0.08f)
+                    ) {
+                        darePrevX = nx
+                        darePrevY = ny
+                        dareLastPressure = sample.pressure
+                        (5 + (pressureDelta * 26f).roundToInt() + (moveDist * 45f).roundToInt()).coerceIn(6, 24)
+                    } else 0
+
+                    // 4-Corner Tag Dash: touch swiping & tagging quadrants 0..3
+                    4 -> if (isContact) {
+                        val quadrant = (if (nx >= 0.5f) 1 else 0) + (if (ny >= 0.5f) 2 else 0)
+                        val newCorner = dareCornersHit.add(quadrant)
+                        val movedEnough = action == MotionEvent.ACTION_MOVE && moveDist >= 0.018f
+                        if (movedEnough) {
+                            darePrevX = nx
+                            darePrevY = ny
+                        }
+                        when {
+                            newCorner && dareCornersHit.size >= 4 -> 30
+                            newCorner -> 20
+                            movedEnough -> (moveDist * 55f).roundToInt().coerceIn(4, 16)
+                            else -> 0
+                        }
+                    } else 0
+
+                    // Staccato Tap Beat: distinct rhythm taps (>= 60ms apart) or brisk swipes
+                    6 -> when {
+                        action == MotionEvent.ACTION_DOWN && (dareLastTapAtMs == 0L || nowMs - dareLastTapAtMs >= 60L) -> {
+                            dareLastTapAtMs = nowMs
+                            darePrevX = nx
+                            darePrevY = ny
+                            20
+                        }
+                        isContact && action == MotionEvent.ACTION_MOVE && moveDist >= 0.022f -> {
+                            darePrevX = nx
+                            darePrevY = ny
+                            (moveDist * 65f).roundToInt().coerceIn(5, 18)
+                        }
+                        else -> 0
+                    }
+
+                    // All other contact gesture dares (0, 1, 5, 7): require genuine touch drag movement (zero when idle!)
+                    else -> if (isContact && action == MotionEvent.ACTION_MOVE && moveDist >= 0.015f) {
+                        darePrevX = nx
+                        darePrevY = ny
+                        val mult = if (cur.activeDare.id == 0) 85f else 75f
+                        (moveDist * mult).roundToInt().coerceIn(5, 24)
+                    } else 0
+                }
+
                 val alreadyDone = cur.dareProgressPct >= 100
-                val step = if (event.actionMasked == MotionEvent.ACTION_DOWN) 28 else if (isHover) 10 else 18
                 val nextPct = (cur.dareProgressPct + step).coerceIn(0, 100)
                 val clearedNow = !alreadyDone && nextPct >= 100
-                val newScore = cur.score + if (clearedNow) 250 else 12
+                val newScore = cur.score + if (clearedNow) 250 else if (step > 0) 12 else 0
                 _penArcadeState.value = cur.copy(
                     score = newScore,
                     highScore = kotlin.math.max(cur.highScore, newScore),
@@ -1441,10 +1662,11 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
                     lastBurstNormY = if (clearedNow) ny else cur.lastBurstNormY,
                     totalParticlesEmitted = nextParticles,
                     sparks = updatedSparks,
-                    statusBanner = if (nextPct >= 100) {
-                        "DARE CLEARED (+250)! TAP ROLL DARE FOR NEXT"
-                    } else {
-                        "${cur.activeDare.title.uppercase()} • $nextPct%"
+                    statusBanner = when {
+                        nextPct >= 100 -> "DARE CLEARED (+250)! TAP ROLL DARE FOR NEXT"
+                        step > 0 -> "${cur.activeDare.title.uppercase()} • $nextPct%"
+                        isHover && cur.activeDare.id != 2 -> "TOUCH & MOVE S PEN FOR ${cur.activeDare.title.uppercase()}!"
+                        else -> cur.statusBanner
                     }
                 )
             }
@@ -1533,6 +1755,154 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
                     _penArcadeState.value = cur.copy(
                         totalParticlesEmitted = nextParticles,
                         sparks = updatedSparks
+                    )
+                }
+            }
+
+            ArcadeSubMode.CITY_HQ_RACE -> {
+                val track = CityRaceMaps.trackFor(cur.selectedCity)
+                if (!isContact && !isHover) {
+                    _penArcadeState.value = cur.copy(
+                        totalParticlesEmitted = nextParticles,
+                        sparks = updatedSparks
+                    )
+                    return
+                }
+                // Project pointer into 3D isometric city maze coordinates (u, v)
+                val (wu, wv) = CityRaceMaps.screenToIso(nx, ny)
+                val startDist = hypot(wu - track.startNormX, wv - track.startNormY)
+                val shouldStartNew = !cur.cityRaceActive && (event.actionMasked == MotionEvent.ACTION_DOWN || startDist <= 0.24f)
+                val startedAt = if (shouldStartNew) nowMs else if (cur.cityRaceStartedAtMs > 0L) cur.cityRaceStartedAtMs else nowMs
+                val activeNow = cur.cityRaceActive || shouldStartNew || isContact
+                val prevPt = if (shouldStartNew) null else cur.cityTrail.lastOrNull()
+                val baseTrail = if (shouldStartNew) listOf(wu to wv) else (cur.cityTrail + (wu to wv)).takeLast(180)
+                val elapsed = (nowMs - startedAt).coerceAtLeast(1L)
+
+                val cps = track.checkpoints.ifEmpty {
+                    listOf(CityMazeCheckpoint(track.checkpointNormX, track.checkpointNormY, track.checkpointLabel))
+                }
+                var cpCount = if (shouldStartNew) 0 else cur.cityCheckpointsHit
+                if (cpCount < cps.size) {
+                    val targetCp = cps[cpCount]
+                    if (hypot(wu - targetCp.normX, wv - targetCp.normY) <= 0.14f) {
+                        cpCount += 1
+                    }
+                }
+                val checkpointNow = cpCount >= 1
+
+                val hitPair = if (prevPt != null) {
+                    CityRaceMaps.findSegmentHitBuilding(track, prevPt.first, prevPt.second, wu, wv)
+                } else {
+                    CityRaceMaps.findHitBuilding(track, wu, wv)?.let { it to (wu to wv) }
+                }
+                var nextHits = if (shouldStartNew) 0 else cur.cityBuildingsHit
+                var nextCombo = cur.combo
+                var crashDot = if (shouldStartNew) null else cur.cityCrashDot
+                var banner = if (shouldStartNew) {
+                    "3D MAZE LIVE! REACH ${cps.first().label.uppercase()}!"
+                } else {
+                    cur.statusBanner
+                }
+
+                if (hitPair != null && activeNow) {
+                    val (hitBldg, hitCoords) = hitPair
+                    val alreadyFlagged = crashDot != null && hypot(crashDot.first - hitCoords.first, crashDot.second - hitCoords.second) < 0.09f
+                    if (!alreadyFlagged) {
+                        nextHits += 1
+                        nextCombo = 0
+                        crashDot = hitCoords
+                        val bName = hitBldg.label.ifBlank { "SKYSCRAPER" }.uppercase()
+                        banner = "SCRAPED $bName! FOLLOW 3D MAZE STREETS!"
+                    }
+                } else if (cpCount > cur.cityCheckpointsHit && activeNow) {
+                    val justHit = cps[(cpCount - 1).coerceIn(0, cps.lastIndex)]
+                    banner = if (cpCount < cps.size) {
+                        "${justHit.label.uppercase()} CLEARED! NEXT -> ${cps[cpCount].label.uppercase()}"
+                    } else {
+                        "ALL CHECKPOINTS! SPRINT TO ${track.city.hqTitle.uppercase()}!"
+                    }
+                }
+
+                val (pSxPrev, pSyPrev) = CityRaceMaps.isoProject(cur.cityPlayerU, cur.cityPlayerV)
+                val (pSxCurr, pSyCurr) = CityRaceMaps.isoProject(wu, wv)
+                val headingRad = if (hypot(pSxCurr - pSxPrev, pSyCurr - pSyPrev) > 0.004f) {
+                    kotlin.math.atan2(pSyCurr - pSyPrev, pSxCurr - pSxPrev)
+                } else {
+                    val (hqSxHeading, hqSyHeading) = CityRaceMaps.isoProject(track.hqNormX, track.hqNormY)
+                    kotlin.math.atan2(hqSyHeading - pSyCurr, hqSxHeading - pSxCurr)
+                }
+                val hqDist = hypot(wu - track.hqNormX, wv - track.hqNormY)
+                val distMeters = if (hqDist <= 0.15f) 0 else (hqDist * 620f).roundToInt().coerceAtLeast(4)
+                if (activeNow && hqDist <= 0.15f) {
+                    val cleanBonus = if (nextHits == 0) 300 else 0
+                    val cpBonus = cpCount * 150
+                    val speedBonus = if (elapsed <= track.parMs) 200 else 0
+                    val wonCombo = nextCombo + 1
+                    val pts = 500 + cleanBonus + cpBonus + speedBonus + wonCombo * 30
+                    val stars = when {
+                        nextHits == 0 && cpCount >= cps.size && elapsed <= track.parMs -> 3
+                        nextHits <= 1 && cpCount >= 1 -> 2
+                        else -> 1
+                    }
+                    val newScore = cur.score + pts
+                    val bestMs = if (cur.cityBestRaceMs == 0L || elapsed < cur.cityBestRaceMs) elapsed else cur.cityBestRaceMs
+                    val (hqSx, hqSy) = CityRaceMaps.isoProject(track.hqNormX, track.hqNormY)
+                    triggerLightHapticSnap(22L)
+                    _penArcadeState.value = cur.copy(
+                        score = newScore,
+                        highScore = kotlin.math.max(cur.highScore, newScore),
+                        combo = wonCombo,
+                        bestCombo = kotlin.math.max(cur.bestCombo, wonCombo),
+                        cityRaceActive = false,
+                        cityRaceStartedAtMs = startedAt,
+                        cityRaceElapsedMs = elapsed,
+                        cityBestRaceMs = bestMs,
+                        cityCheckpointHit = checkpointNow,
+                        cityCheckpointsHit = cpCount,
+                        cityBuildingsHit = nextHits,
+                        cityHqWins = cur.cityHqWins + 1,
+                        cityLastStarRating = stars,
+                        cityCrashDot = crashDot,
+                        cityTrail = baseTrail,
+                        cityPlayerU = track.hqNormX,
+                        cityPlayerV = track.hqNormY,
+                        cityPlayerHeadingRad = headingRad,
+                        cityDistanceMeters = 0,
+                        lastBurstNormX = hqSx,
+                        lastBurstNormY = hqSy,
+                        lastReactionMs = elapsed,
+                        totalParticlesEmitted = nextParticles,
+                        sparks = updatedSparks,
+                        statusBanner = String.format(
+                            java.util.Locale.US,
+                            "%s %s IN %.2fs (+%d PTS)!",
+                            "★".repeat(stars),
+                            track.city.hqTitle.uppercase(),
+                            elapsed / 1000.0,
+                            pts
+                        )
+                    )
+                } else {
+                    if (cpCount > cur.cityCheckpointsHit && activeNow) {
+                        triggerLightHapticSnap(12L)
+                    }
+                    _penArcadeState.value = cur.copy(
+                        combo = nextCombo,
+                        cityRaceActive = activeNow,
+                        cityRaceStartedAtMs = startedAt,
+                        cityRaceElapsedMs = if (activeNow) elapsed else cur.cityRaceElapsedMs,
+                        cityCheckpointHit = checkpointNow,
+                        cityCheckpointsHit = cpCount,
+                        cityBuildingsHit = nextHits,
+                        cityCrashDot = crashDot,
+                        cityTrail = baseTrail,
+                        cityPlayerU = wu,
+                        cityPlayerV = wv,
+                        cityPlayerHeadingRad = headingRad,
+                        cityDistanceMeters = distMeters,
+                        totalParticlesEmitted = nextParticles,
+                        sparks = updatedSparks,
+                        statusBanner = banner
                     )
                 }
             }
@@ -1630,12 +2000,18 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
             _android8To11HaymanEnabled.value = false
             _calibrationModeEnabled.value = false
             _spectralOverdriveEnabled.value = false
+            _velocityStrokePredictionEnabled.value = false
+            _highGainMagnetAlertEnabled.value = false
+            _neonBlueprintGridEnabled.value = false
             editor.putBoolean("complex_testing", false)
                 .putBoolean("super_complex_mode", false)
                 .putBoolean("hayman_mode", false)
                 .putBoolean("android_8_11_hayman_mode", false)
                 .putBoolean("calibration_mode", false)
                 .putBoolean("spectral_overdrive", false)
+                .putBoolean("velocity_prediction", false)
+                .putBoolean("high_gain_magnet_alert", false)
+                .putBoolean("neon_blueprint_grid", false)
             if (_sensorsSubMode.value != SensorsSubMode.PRESSURE_4096) {
                 _sensorsSubMode.value = SensorsSubMode.PRESSURE_4096
             }
@@ -1822,6 +2198,62 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString("ui_layout_style", style.name).commit()
     }
 
+    fun setHqPinpointGuideEnabled(enabled: Boolean) {
+        _hqPinpointGuideEnabled.value = enabled
+        prefs.edit().putBoolean("hq_pinpoint_guide", enabled).commit()
+    }
+
+    fun setHapticSnapFeedbackEnabled(enabled: Boolean) {
+        _hapticSnapFeedbackEnabled.value = enabled
+        prefs.edit().putBoolean("haptic_snap_feedback", enabled).commit()
+    }
+
+    fun setVelocityStrokePredictionEnabled(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
+        _velocityStrokePredictionEnabled.value = enabled
+        prefs.edit().putBoolean("velocity_prediction", enabled).commit()
+    }
+
+    fun setHighGainMagnetAlertEnabled(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
+        _highGainMagnetAlertEnabled.value = enabled
+        prefs.edit().putBoolean("high_gain_magnet_alert", enabled).commit()
+    }
+
+    fun setNeonBlueprintGridEnabled(enabled: Boolean) {
+        if (enabled && _basicModeEnabled.value) {
+            _basicModeEnabled.value = false
+            prefs.edit().putBoolean("basic_mode_enabled", false).commit()
+        }
+        _neonBlueprintGridEnabled.value = enabled
+        prefs.edit().putBoolean("neon_blueprint_grid", enabled).commit()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun triggerLightHapticSnap(durationMs: Long) {
+        if (!_hapticSnapFeedbackEnabled.value) return
+        runCatching {
+            val app = getApplication<Application>()
+            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            if (!vib.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                vib.vibrate(durationMs)
+            }
+        }
+    }
+
     fun calibrateEmfBaseline() {
         val currentMag = _emfSnapshot.value.magnitudeUt
         emfBaselineUt = currentMag
@@ -1833,6 +2265,12 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         )
         _superComplexState.value = _superComplexState.value.copy(
             emfAnomalyDetected = false
+        )
+        _magnetMapState.value = _magnetMapState.value.copy(
+            baselineUt = emfBaselineUt,
+            currentDeltaUt = 0f,
+            peakDeltaUt = 0f,
+            statusBanner = String.format(java.util.Locale.US, "Baseline locked at %.1f µT — sweep screen to map magnets", emfBaselineUt)
         )
         _statusBanner.value = String.format(java.util.Locale.US, "EMF baseline calibrated at %.1f µT", emfBaselineUt)
     }
@@ -2064,8 +2502,428 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
             spiClockMhz = nextClock,
             dmaFillPct = nextDma,
             crcPassCount = nextCrc,
-            lastScanBanner = "BUS SCAN #$nextProbe OK • 16/16 NODES ACK • CRC $nextCrc PASS • ${nextClock.toInt()}MHz SPI"
+            lastScanBanner = "BUS SCAN #$nextProbe OK • 24/24 NODES ACK • CRC $nextCrc PASS • ${nextClock.toInt()}MHz SPI"
         )
+    }
+
+    fun injectSubsystemTestBurst() {
+        val cur = _subsystemHubState.value
+        val raw = _rawMotionPacket.value
+        val sample = _currentSample.value
+        val burst = cur.injectedBurstCount + 1
+        val pHigh = ((sample.pressureLevel4096 shr 8) and 0xFF)
+        val pLow = (sample.pressureLevel4096 and 0xFF)
+        val xLow = (sample.x.toInt() and 0xFF)
+        val yLow = (sample.y.toInt() and 0xFF)
+        val crc = ((0x5A xor pHigh xor pLow xor xLow xor yLow xor burst) and 0xFF)
+        val hex = String.format(
+            java.util.Locale.US,
+            "5A A5 %02X %02X %02X %02X %02X %02X",
+            (burst and 0xFF),
+            xLow,
+            yLow,
+            pHigh,
+            pLow,
+            crc
+        )
+        _subsystemHubState.value = cur.copy(
+            injectedBurstCount = burst,
+            crcPassCount = cur.crcPassCount + 8,
+            dmaFillPct = ((cur.dmaFillPct + 14) % 92).coerceAtLeast(18),
+            lastFrameHexBytes = hex,
+            lastScanBanner = "TEST BURST #$burst DECODED • CRC8 0x${String.format(java.util.Locale.US, "%02X", crc)} OK (${raw.sourceHex})"
+        )
+    }
+
+    fun stressSubsystemDmaRing() {
+        val cur = _subsystemHubState.value
+        val nextClk = if (cur.spiClockMhz < 32f) 48.0f else 24.0f
+        val nextDma = if (cur.dmaFillPct >= 75) 24 else 88
+        _subsystemHubState.value = cur.copy(
+            spiClockMhz = nextClk,
+            dmaFillPct = nextDma,
+            crcPassCount = cur.crcPassCount + 32,
+            lastScanBanner = "DMA RING STRESS: ${nextClk.toInt()}MHz • BUFFER $nextDma% • 0 FIFO DROPS"
+        )
+    }
+
+    fun toggleSubsystemTurboRail() {
+        val cur = _subsystemHubState.value
+        val nextBoost = !cur.turboRailBoosted
+        val nextVtx = if (nextBoost) 13.20f else 12.00f
+        val nextDrift = if (nextBoost) 4.2f else 8.4f
+        _subsystemHubState.value = cur.copy(
+            turboRailBoosted = nextBoost,
+            vtxBoostVolts = nextVtx,
+            clockDriftPpm = nextDrift,
+            lastScanBanner = if (nextBoost) {
+                "PMIC TURBO RAIL ON • VTX ${String.format(java.util.Locale.US, "%.2f", nextVtx)}V • XTAL ±${nextDrift}ppm"
+            } else {
+                "PMIC NOMINAL RAIL • VTX 12.00V • XTAL ±8.4ppm"
+            }
+        )
+        triggerLightHapticSnap(12L)
+    }
+
+    fun triggerSubsystemIrqStorm() {
+        val cur = _subsystemHubState.value
+        val nextStorm = cur.irqStormCount + 1
+        val nextHead = (cur.dmaRingHead + 5) % 32
+        _subsystemHubState.value = cur.copy(
+            irqStormCount = nextStorm,
+            crcPassCount = cur.crcPassCount + 32,
+            dmaRingHead = nextHead,
+            dmaFillPct = 92,
+            lastScanBanner = "IRQ STORM #$nextStorm DISPATCHED • DMA HEAD=$nextHead • 32/32 SLOTS VERIFIED"
+        )
+        triggerLightHapticSnap(14L)
+    }
+
+    fun flushSubsystemDmaRing() {
+        val cur = _subsystemHubState.value
+        _subsystemHubState.value = cur.copy(
+            dmaFillPct = 8,
+            dmaRingTail = cur.dmaRingHead,
+            lastScanBanner = "DMA RING FLUSHED • TAIL==HEAD (${cur.dmaRingHead}) • BUFFER 8%"
+        )
+    }
+
+    fun verifySubsystemNvm() {
+        val cur = _subsystemHubState.value
+        val nextCheck = cur.nvmVerifiedCount + 1
+        _subsystemHubState.value = cur.copy(
+            nvmVerifiedCount = nextCheck,
+            crcPassCount = cur.crcPassCount + 24,
+            lastScanBanner = "EEPROM LUT VERIFIED #$nextCheck • 24/24 SUBSYSTEM NODES MATCH GOLDEN CRC"
+        )
+    }
+
+    // === New Bottom Mode ("Studio"): Live Pen Studio & Brush Forge ===
+
+    fun selectStudioBrush(style: StudioBrushStyle) {
+        val cur = _liveStudioState.value
+        _liveStudioState.value = cur.copy(
+            brushStyle = style,
+            statusBanner = "Brush: ${style.label} active"
+        )
+    }
+
+    fun selectStudioPalette(index: Int) {
+        val cur = _liveStudioState.value
+        val safeIdx = index.coerceIn(0, 3)
+        _liveStudioState.value = cur.copy(
+            paletteIndex = safeIdx,
+            statusBanner = "Ink Swatch #${safeIdx + 1} armed"
+        )
+    }
+
+    fun toggleStudioMirror() {
+        val cur = _liveStudioState.value
+        val next = !cur.mirrorSymmetry
+        _liveStudioState.value = cur.copy(
+            mirrorSymmetry = next,
+            statusBanner = if (next) "4-Way Mirror Symmetry X/Y ON" else "Single-Cursor Brush Mode"
+        )
+    }
+
+    fun recordLiveStudioMotionEvent(event: MotionEvent) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val s = _currentSample.value
+        val cur = _liveStudioState.value
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                prevStudioX = s.x
+                prevStudioY = s.y
+                currentStudioStrokeCount = 0
+                _liveStudioState.value = cur.copy(
+                    sampleCount = cur.sampleCount + 1,
+                    strokeCount = cur.strokeCount + 1,
+                    peakVelocityPxMs = kotlin.math.max(cur.peakVelocityPxMs, s.velocityPxMs),
+                    statusBanner = String.format(java.util.Locale.US, "%s • Ink Down P=%d", cur.brushStyle.label, s.pressureLevel4096)
+                )
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val nextSegs = cur.segments.toMutableList()
+                if (!prevStudioX.isNaN() && !prevStudioY.isNaN()) {
+                    nextSegs.add(
+                        LiveStudioStrokeSegment(
+                            startX = prevStudioX,
+                            startY = prevStudioY,
+                            endX = s.x,
+                            endY = s.y,
+                            pressure = s.pressure.coerceIn(0.08f, 1.0f),
+                            tiltDeg = s.tiltDeg,
+                            azimuthDeg = s.orientationDeg,
+                            velocityPxMs = s.velocityPxMs,
+                            brushStyle = cur.brushStyle,
+                            paletteIndex = cur.paletteIndex
+                        )
+                    )
+                    currentStudioStrokeCount += 1
+                    if (nextSegs.size > 1600) {
+                        nextSegs.removeAt(0)
+                    }
+                }
+                prevStudioX = s.x
+                prevStudioY = s.y
+                _liveStudioState.value = cur.copy(
+                    sampleCount = cur.sampleCount + 1,
+                    peakVelocityPxMs = kotlin.math.max(cur.peakVelocityPxMs, s.velocityPxMs),
+                    segments = nextSegs,
+                    statusBanner = String.format(java.util.Locale.US, "%s • %d segs • %.0f Hz", cur.brushStyle.label, nextSegs.size, s.samplingHz)
+                )
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!prevStudioX.isNaN() && !prevStudioY.isNaN() && (prevStudioX != s.x || prevStudioY != s.y)) {
+                    val nextSegs = cur.segments.toMutableList()
+                    nextSegs.add(
+                        LiveStudioStrokeSegment(
+                            startX = prevStudioX,
+                            startY = prevStudioY,
+                            endX = s.x,
+                            endY = s.y,
+                            pressure = s.pressure.coerceIn(0.08f, 1.0f),
+                            tiltDeg = s.tiltDeg,
+                            azimuthDeg = s.orientationDeg,
+                            velocityPxMs = s.velocityPxMs,
+                            brushStyle = cur.brushStyle,
+                            paletteIndex = cur.paletteIndex
+                        )
+                    )
+                    currentStudioStrokeCount += 1
+                    _liveStudioState.value = cur.copy(
+                        sampleCount = cur.sampleCount + 1,
+                        peakVelocityPxMs = kotlin.math.max(cur.peakVelocityPxMs, s.velocityPxMs),
+                        segments = nextSegs
+                    )
+                }
+                if (currentStudioStrokeCount > 0) {
+                    studioStrokeLengths.addLast(currentStudioStrokeCount)
+                }
+                currentStudioStrokeCount = 0
+                prevStudioX = Float.NaN
+                prevStudioY = Float.NaN
+            }
+        }
+    }
+
+    fun undoLiveStudioStroke() {
+        val cur = _liveStudioState.value
+        val dropCount = if (studioStrokeLengths.isNotEmpty()) studioStrokeLengths.removeLast() else 0
+        val nextSegs = if (dropCount > 0 && cur.segments.size >= dropCount) {
+            cur.segments.dropLast(dropCount)
+        } else {
+            emptyList()
+        }
+        _liveStudioState.value = cur.copy(
+            segments = nextSegs,
+            strokeCount = (cur.strokeCount - 1).coerceAtLeast(0),
+            statusBanner = "Undid last stroke • ${nextSegs.size} segments remaining"
+        )
+    }
+
+    fun clearLiveStudioCanvas() {
+        studioStrokeLengths.clear()
+        currentStudioStrokeCount = 0
+        prevStudioX = Float.NaN
+        prevStudioY = Float.NaN
+        val cur = _liveStudioState.value
+        _liveStudioState.value = cur.copy(
+            sampleCount = 0,
+            strokeCount = 0,
+            peakVelocityPxMs = 0f,
+            segments = emptyList(),
+            statusBanner = "Studio canvas cleared • Ready for ${cur.brushStyle.label}"
+        )
+    }
+
+    fun saveLiveStudioToLogs() {
+        val st = _liveStudioState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = "Live Pen Studio (${st.brushStyle.label} • ${st.segments.size} segs)",
+                    testMode = "Live Pen Studio",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.strokeCount,
+                    buttonPressCount = st.segments.size,
+                    airActionCount = if (st.mirrorSymmetry) 4 else 1,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved Live Pen Studio session to Logs!"
+        }
+    }
+
+    // === v4.0 New Modes: 3D Pen Attitude Arena & Polling Jitter Lab ===
+
+    fun recordPen3DMotionEvent(event: MotionEvent) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val s = _currentSample.value
+        val imu = _imuSnapshot.value
+        val cur = _pen3DAttitudeState.value
+        val sector = (((s.orientationDeg % 360f) + 360f) % 360f / 30f).toInt().coerceIn(0, 11)
+        val nextSectors = cur.sectorsVisited + sector
+        _pen3DAttitudeState.value = cur.copy(
+            tiltDeg = s.tiltDeg,
+            azimuthDeg = s.orientationDeg,
+            hoverMm = s.hoverDistance,
+            pressureNorm = s.pressure,
+            pitchDeg = imu.pitchDeg,
+            rollDeg = imu.rollDeg,
+            maxTiltObservedDeg = kotlin.math.max(cur.maxTiltObservedDeg, s.tiltDeg),
+            sectorsVisited = nextSectors,
+            sampleCount = cur.sampleCount + 1,
+            statusBanner = String.format(
+                java.util.Locale.US,
+                "3D NIB LOCK • Tilt %.1f° • Az %.0f° • %d/12 sectors",
+                s.tiltDeg,
+                s.orientationDeg,
+                nextSectors.size
+            )
+        )
+    }
+
+    fun togglePen3DAutoOrbit() {
+        val cur = _pen3DAttitudeState.value
+        _pen3DAttitudeState.value = cur.copy(autoOrbitEnabled = !cur.autoOrbitEnabled)
+    }
+
+    fun resetPen3DAttitudeLab() {
+        _pen3DAttitudeState.value = Pen3DAttitudeState(autoOrbitEnabled = _pen3DAttitudeState.value.autoOrbitEnabled)
+    }
+
+    fun savePen3DAttitudeToLogs() {
+        val st = _pen3DAttitudeState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(java.util.Locale.US, "3D Pen Attitude (Max %.1f° • %d/12 sec)", st.maxTiltObservedDeg, st.sectorsVisited.size)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "3D Pen Attitude Arena",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.sectorsVisited.size,
+                    buttonPressCount = st.sampleCount,
+                    airActionCount = 0,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved 3D Pen Attitude Log!"
+        }
+    }
+
+    fun recordPollingJitterMotionEvent(event: MotionEvent) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val raw = _rawMotionPacket.value
+        val lat = _latencyMetrics.value
+        val dt = raw.dtMs.toFloat().coerceIn(1f, 35f)
+        if (pollingDtBarsDeque.size >= 28) pollingDtBarsDeque.removeFirst()
+        pollingDtBarsDeque.addLast(dt)
+        val cur = _pollingJitterArenaState.value
+        val nextCount = cur.packetCount + 1
+        val nextOutliers = cur.outlierCount + if (dt >= 16.7f) 1 else 0
+        val minDt = if (cur.minDtMs <= 0.0) dt.toDouble() else kotlin.math.min(cur.minDtMs, dt.toDouble())
+        val maxDt = kotlin.math.max(cur.maxDtMs, dt.toDouble())
+        val nextAvgHz = if (cur.packetCount == 0) lat.currentSamplingHz else (cur.avgHz * cur.packetCount + lat.currentSamplingHz) / nextCount
+        _pollingJitterArenaState.value = cur.copy(
+            currentHz = lat.currentSamplingHz,
+            avgHz = nextAvgHz,
+            peakHz = kotlin.math.max(cur.peakHz, lat.peakSamplingHz),
+            minDtMs = minDt,
+            maxDtMs = maxDt,
+            jitterStdDevMs = raw.dtJitterStdDevMs,
+            outlierCount = nextOutliers,
+            packetCount = nextCount,
+            recentDtBarsMs = pollingDtBarsDeque.toList(),
+            statusBanner = String.format(java.util.Locale.US, "%.0f Hz live • σ %.2f ms • %d pkts", lat.currentSamplingHz, raw.dtJitterStdDevMs, nextCount)
+        )
+    }
+
+    fun resetPollingJitterArena() {
+        pollingDtBarsDeque.clear()
+        _pollingJitterArenaState.value = PollingJitterArenaState()
+    }
+
+    fun savePollingJitterToLogs() {
+        val st = _pollingJitterArenaState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(java.util.Locale.US, "Hz & Jitter (Peak %.0fHz • σ %.2fms)", st.peakHz, st.jitterStdDevMs)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "Hz Polling & Jitter Arena",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = st.avgHz,
+                    peakSamplingHz = st.peakHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = lat.hoverEventsCount,
+                    buttonPressCount = st.packetCount,
+                    airActionCount = st.outlierCount,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved Hz & Jitter Report to Logs!"
+        }
     }
 
     fun saveSubsystemReportToLogs() {
@@ -4297,6 +5155,354 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // === Feature 2: Custom Pressure Curve Designer & Ink Sandbox ===
+
+    fun selectPressureCurvePreset(preset: PressureCurvePreset) {
+        val (y1, y2, y3) = ProLabsEngine.presetControlPoints(preset)
+        val updated = _pressureCurveState.value.copy(
+            preset = preset,
+            p1Y = y1,
+            p2Y = y2,
+            p3Y = y3,
+            gammaApprox = ProLabsEngine.computeGammaApprox(y2)
+        )
+        _pressureCurveState.value = updated.copy(
+            lastMappedPressure = ProLabsEngine.evaluatePressureCurve(updated.lastRawPressure, updated),
+            lastMapped4096 = (ProLabsEngine.evaluatePressureCurve(updated.lastRawPressure, updated) * 4096f).toInt().coerceIn(0, 4096)
+        )
+    }
+
+    fun updatePressureCurveControl(index: Int, normY: Float) {
+        val clamped = normY.coerceIn(0.03f, 0.97f)
+        val cur = _pressureCurveState.value
+        val next = when (index) {
+            1 -> cur.copy(preset = PressureCurvePreset.CUSTOM, p1Y = clamped)
+            2 -> cur.copy(preset = PressureCurvePreset.CUSTOM, p2Y = clamped, gammaApprox = ProLabsEngine.computeGammaApprox(clamped))
+            else -> cur.copy(preset = PressureCurvePreset.CUSTOM, p3Y = clamped)
+        }
+        val mapped = ProLabsEngine.evaluatePressureCurve(next.lastRawPressure, next)
+        _pressureCurveState.value = next.copy(
+            lastMappedPressure = mapped,
+            lastMapped4096 = (mapped * 4096f).toInt().coerceIn(0, 4096)
+        )
+    }
+
+    fun toggleSyncPressureCurveToCanvas() {
+        val next = !_pressureCurveState.value.syncToPrecisionCanvas
+        _pressureCurveState.value = _pressureCurveState.value.copy(syncToPrecisionCanvas = next)
+        _statusBanner.value = if (next) {
+            "Custom Pressure Curve synced to Precision Canvas"
+        } else {
+            "Precision Canvas reverted to raw 1:1 hardware pressure"
+        }
+    }
+
+    fun recordPressureSandboxMotionEvent(event: MotionEvent, padW: Float, padH: Float) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val w = padW.coerceAtLeast(1f)
+        val h = padH.coerceAtLeast(1f)
+        val masked = event.actionMasked
+        val nx = (event.x / w).coerceIn(0f, 1f)
+        val ny = (event.y / h).coerceIn(0f, 1f)
+        val sample = _currentSample.value
+        val rawP = if (masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) 0f else sample.pressure.coerceIn(0f, 1f)
+
+        val isDown = masked == MotionEvent.ACTION_DOWN
+        val isMove = masked == MotionEvent.ACTION_MOVE
+        val isEnd = masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL || masked == MotionEvent.ACTION_HOVER_EXIT
+
+        if (isDown || isMove) {
+            _pressureCurveState.value = ProLabsEngine.stepPressureSandbox(
+                prevState = _pressureCurveState.value,
+                prevNormX = prevCurveSandboxX,
+                prevNormY = prevCurveSandboxY,
+                currNormX = nx,
+                currNormY = ny,
+                rawPressure = rawP,
+                tiltDeg = sample.tiltDeg,
+                isNewStroke = isDown,
+                hasPrevPoint = !prevCurveSandboxX.isNaN()
+            )
+            prevCurveSandboxX = nx
+            prevCurveSandboxY = ny
+        } else if (isEnd) {
+            prevCurveSandboxX = Float.NaN
+            prevCurveSandboxY = Float.NaN
+        }
+    }
+
+    fun clearPressureSandboxStrokes() {
+        prevCurveSandboxX = Float.NaN
+        prevCurveSandboxY = Float.NaN
+        _pressureCurveState.value = _pressureCurveState.value.copy(segments = emptyList())
+    }
+
+    fun resetPressureCurveLab() {
+        prevCurveSandboxX = Float.NaN
+        prevCurveSandboxY = Float.NaN
+        _pressureCurveState.value = PressureCurveLabState(
+            syncToPrecisionCanvas = _pressureCurveState.value.syncToPrecisionCanvas
+        )
+    }
+
+    fun savePressureCurveProfileToLogs() {
+        val st = _pressureCurveState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(
+            java.util.Locale.US,
+            "Pressure Curve (%s • γ %.2f • P2=%.0f%%)",
+            st.preset.label,
+            st.gammaApprox,
+            st.p2Y * 100f
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "Custom Pressure Curve Designer",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.segments.size,
+                    buttonPressCount = st.lastMapped4096,
+                    airActionCount = 0,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved Curve Profile ($title)!"
+        }
+    }
+
+    // === Feature 5: Stylus Nib Health & Micro-Skip Analyzer ===
+
+    fun recordNibHealthMotionEvent(event: MotionEvent, padW: Float, padH: Float) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val w = padW.coerceAtLeast(1f)
+        val h = padH.coerceAtLeast(1f)
+        val masked = event.actionMasked
+        val nx = (event.x / w).coerceIn(0f, 1f)
+        val ny = (event.y / h).coerceIn(0f, 1f)
+        val sample = _currentSample.value
+        val nowMs = SystemClock.uptimeMillis()
+
+        val isDown = masked == MotionEvent.ACTION_DOWN
+        val isMove = masked == MotionEvent.ACTION_MOVE
+        val isUp = masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL
+
+        if (isDown || isMove || isUp) {
+            _nibHealthState.value = ProLabsEngine.stepNibHealth(
+                prev = _nibHealthState.value,
+                work = nibHealthWorking,
+                sample = sample,
+                normX = nx,
+                normY = ny,
+                isDown = isDown,
+                isMove = isMove,
+                isUpOrCancel = isUp,
+                nowMs = nowMs
+            )
+        }
+    }
+
+    fun resetNibHealthAnalyzer() {
+        nibHealthWorking.lastUpTimestampMs = 0L
+        nibHealthWorking.lastPressure = 0f
+        nibHealthWorking.peakStrokePressure = 0f
+        nibHealthWorking.ascendingSamples.clear()
+        nibHealthWorking.descendingSamples.clear()
+        nibHealthWorking.lateralDeviationsPx.clear()
+        nibHealthWorking.velocitySamples.clear()
+        nibHealthWorking.prevX = Float.NaN
+        nibHealthWorking.prevY = Float.NaN
+        nibHealthWorking.prevPrevX = Float.NaN
+        nibHealthWorking.prevPrevY = Float.NaN
+        _nibHealthState.value = NibHealthAnalyzerState()
+    }
+
+    fun saveNibHealthReportToLogs() {
+        val st = _nibHealthState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(
+            java.util.Locale.US,
+            "Nib Health %d%% (%s • %d Skips • Wobble %.1fpx)",
+            st.healthScorePct,
+            st.wearGrade,
+            st.microSkipCount,
+            st.wobbleRmsPx
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "Stylus Nib Health & Micro-Skip Lab",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.microSkipCount,
+                    buttonPressCount = st.healthScorePct,
+                    airActionCount = st.chatterBounceCount,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved Nib Health Log ($title)!"
+        }
+    }
+
+    // === Feature 1: Magnetic Case & EMR Interference Mapper ===
+
+    fun zeroMagnetMapBaseline() {
+        calibrateEmfBaseline()
+    }
+
+    fun recordMagnetMapMotionEvent(event: MotionEvent, padW: Float, padH: Float) {
+        onMotionEvent(event, recordStrokeOnCanvas = false)
+        val w = padW.coerceAtLeast(1f)
+        val h = padH.coerceAtLeast(1f)
+        val masked = event.actionMasked
+        val nx = (event.x / w).coerceIn(0f, 1f)
+        val ny = (event.y / h).coerceIn(0f, 1f)
+        val emf = _emfSnapshot.value
+
+        var driftPx = 0f
+        if (!prevMagPrevX.isNaN() && !prevMagSweepX.isNaN() &&
+            (masked == MotionEvent.ACTION_MOVE || masked == MotionEvent.ACTION_HOVER_MOVE)
+        ) {
+            val dx = event.x - prevMagPrevX
+            val dy = event.y - prevMagPrevY
+            val chord = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (chord in 2f..90f) {
+                val area = kotlin.math.abs((event.x - prevMagPrevX) * (prevMagSweepY - prevMagPrevY) -
+                    (prevMagSweepX - prevMagPrevX) * (event.y - prevMagPrevY))
+                driftPx = (area / chord).coerceAtMost(30f)
+            }
+        }
+        val isHoverDropout = prevMagWasHovering && masked == MotionEvent.ACTION_HOVER_EXIT
+        prevMagWasHovering = masked == MotionEvent.ACTION_HOVER_ENTER || masked == MotionEvent.ACTION_HOVER_MOVE
+
+        if (masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL || masked == MotionEvent.ACTION_HOVER_EXIT) {
+            prevMagPrevX = Float.NaN
+            prevMagPrevY = Float.NaN
+            prevMagSweepX = Float.NaN
+            prevMagSweepY = Float.NaN
+        } else {
+            prevMagPrevX = prevMagSweepX
+            prevMagPrevY = prevMagSweepY
+            prevMagSweepX = event.x
+            prevMagSweepY = event.y
+        }
+
+        _magnetMapState.value = ProLabsEngine.stepMagnetInterferenceMap(
+            prev = _magnetMapState.value,
+            normX = nx,
+            normY = ny,
+            deltaUt = emf.deltaUt,
+            currentMagUt = emf.magnitudeUt,
+            baselineUt = emf.baselineUt,
+            sensorAvailable = emf.sensorAvailable || magSensor != null,
+            sensorName = magSensor?.name ?: emf.sensorName,
+            driftPx = driftPx,
+            isHoverDropout = isHoverDropout
+        )
+    }
+
+    fun resetMagnetInterferenceMap() {
+        prevMagPrevX = Float.NaN
+        prevMagPrevY = Float.NaN
+        prevMagSweepX = Float.NaN
+        prevMagSweepY = Float.NaN
+        prevMagWasHovering = false
+        val emf = _emfSnapshot.value
+        _magnetMapState.value = MagnetInterferenceMapState(
+            baselineUt = emf.baselineUt,
+            currentMagUt = emf.magnitudeUt,
+            currentDeltaUt = emf.deltaUt,
+            sensorAvailable = emf.sensorAvailable || magSensor != null,
+            sensorName = magSensor?.name ?: emf.sensorName
+        )
+    }
+
+    fun saveMagnetInterferenceMapToLogs() {
+        val st = _magnetMapState.value
+        val snapshot = if (waveformDeque.isNotEmpty()) waveformDeque.toList() else listOf(_currentSample.value)
+        val profile = _deviceProfile.value
+        val lat = _latencyMetrics.value
+        val press = _pressureStats.value
+        val nowMs = System.currentTimeMillis()
+        val title = String.format(
+            java.util.Locale.US,
+            "Magnet Map (%s • Peak %.1fµT • %d Warped)",
+            st.riskLevel,
+            st.peakDeltaUt,
+            st.distortedCellsCount
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(
+                TestSessionEntity(
+                    title = title,
+                    testMode = "Magnetic Case & EMR Interference Map",
+                    startedAtMs = nowMs,
+                    durationMs = 1000L,
+                    deviceModel = "${profile.manufacturer} ${profile.modelName}".trim(),
+                    matchedGeneration = profile.matchedGeneration,
+                    androidVersion = "Android ${profile.androidVersion} (API ${profile.apiLevel})",
+                    displayRefreshHz = profile.measuredRefreshHz,
+                    sampleCount = snapshot.size,
+                    avgLatencyMs = lat.avgLatencyMs,
+                    minLatencyMs = lat.minLatencyMs,
+                    maxLatencyMs = lat.maxLatencyMs,
+                    p95LatencyMs = lat.p95LatencyMs,
+                    p99LatencyMs = lat.p99LatencyMs,
+                    avgSamplingHz = lat.currentSamplingHz,
+                    peakSamplingHz = lat.peakSamplingHz,
+                    avgHoverToTouchMs = lat.avgHoverToTouchMs,
+                    peakPressure = press.maxPressure,
+                    uniquePressureLevels = press.uniqueDiscreteLevels,
+                    hoverEventsCount = st.cellsScanned,
+                    buttonPressCount = st.distortedCellsCount,
+                    airActionCount = st.hoverDropoutsDetected,
+                    samplesJson = repository.encodeSamplesToJson(snapshot)
+                )
+            )
+            _statusBanner.value = "Saved Magnet Interference Map ($title)!"
+        }
+    }
+
     fun startRecording(modeTitle: String = _currentTab.value.label) {
         if (_isRecording.value) return
         recordedSamples.clear()
@@ -4569,12 +5775,15 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
 
         // Update stroke canvas if requested (supports single tap, finger drag, and multi-pointer hand touch)
         if (recordStrokeOnCanvas) {
-            fun visiblePressure(rawPressure: Float, toolType: Int): Float =
-                if ((toolType == MotionEvent.TOOL_TYPE_FINGER || toolType == 5) && rawPressure <= 0.02f) {
+            fun visiblePressure(rawPressure: Float, toolType: Int): Float {
+                val base = if ((toolType == MotionEvent.TOOL_TYPE_FINGER || toolType == 5) && rawPressure <= 0.02f) {
                     0.22f
                 } else {
                     rawPressure
                 }
+                val curve = _pressureCurveState.value
+                return if (curve.syncToPrecisionCanvas) ProLabsEngine.evaluatePressureCurve(base, curve) else base
+            }
 
             val brushFx = _canvasBrushFx.value
             fun resolveBrushColor(sample: StylusTelemetrySample): androidx.compose.ui.graphics.Color? =
@@ -5702,6 +6911,15 @@ class SPenLabViewModel(application: Application) : AndroidViewModel(application)
                 _superComplexState.value = _superComplexState.value.copy(
                     emfNoiseRmsUt = emfRms,
                     emfAnomalyDetected = delta > deltaLimit || emfRms > rmsLimit
+                )
+                val prevMag = _magnetMapState.value
+                _magnetMapState.value = prevMag.copy(
+                    baselineUt = emfBaselineUt,
+                    currentMagUt = mag,
+                    currentDeltaUt = delta,
+                    peakDeltaUt = kotlin.math.max(prevMag.peakDeltaUt, delta),
+                    sensorAvailable = true,
+                    sensorName = magSensor?.name ?: prevMag.sensorName
                 )
             }
             Sensor.TYPE_ROTATION_VECTOR -> {

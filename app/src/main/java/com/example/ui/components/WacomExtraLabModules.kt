@@ -72,7 +72,7 @@ import kotlin.math.max
 import kotlin.math.sin
 
 private enum class WacomStatusFilter(val label: String, val tag: String) {
-    ALL("ALL (20)", "all"),
+    ALL("ALL (28)", "all"),
     RF_EMR("RF / EMR", "rf"),
     BUS_OS("BUS / OS", "bus"),
     MECH("MECH / CAL", "mech")
@@ -255,6 +255,62 @@ fun WacomSubsystemsStatusCard(
             detailText = String.format(Locale.US, "%.1f°C", estTempC),
             category = WacomStatusFilter.RF_EMR,
             healthLevel = if (estTempC > 48f) 1 else 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "Q_TANK_LOCK",
+            stateText = if (stressMode == AsicStressMode.HARMONIC_JAM) "DETUNED" else "Q-LOCKED",
+            detailText = String.format(Locale.US, "Q=%.1f", 42.5f + currentSample.pressure * 4.5f),
+            category = WacomStatusFilter.RF_EMR,
+            healthLevel = if (stressMode == AsicStressMode.HARMONIC_JAM) 2 else 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "PLL_PPM",
+            stateText = if (stressMode == AsicStressMode.CHAOS_PLL) "±38PPM" else "±3.8PPM",
+            detailText = "48.00MHz",
+            category = WacomStatusFilter.BUS_OS,
+            healthLevel = if (stressMode == AsicStressMode.CHAOS_PLL) 2 else 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "VTX_12V_BST",
+            stateText = if (currentSample.isHovering || currentSample.isContact) "BOOST-HI" else "STANDBY",
+            detailText = String.format(Locale.US, "%.2fV", if (currentSample.isContact) 12.04f else 11.88f),
+            category = WacomStatusFilter.RF_EMR,
+            healthLevel = 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "MCAP_ARRAY",
+            stateText = if (rejectedFingerCount > 0) "PALM-MUX" else "32x18-CX",
+            detailText = "${deviceProfile.stylusDeviceCount.coerceAtLeast(1)}×576 NODE",
+            category = WacomStatusFilter.MECH,
+            healthLevel = 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "EEPROM_NVM",
+            stateText = "CRC32-OK",
+            detailText = "0x9F4A",
+            category = WacomStatusFilter.BUS_OS,
+            healthLevel = 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "NOTCH_60HZ",
+            stateText = if (noiseDb > -52f) "NOTCH-HI" else "-48dB",
+            detailText = "50/60Hz",
+            category = WacomStatusFilter.RF_EMR,
+            healthLevel = if (noiseDb > -52f) 1 else 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "SUBPX_10UM",
+            stateText = if (stressMode == AsicStressMode.QUANT_8BIT) "COARSE" else "BILIN-ON",
+            detailText = "10.0µm",
+            category = WacomStatusFilter.MECH,
+            healthLevel = if (stressMode == AsicStressMode.QUANT_8BIT) 1 else 0
+        ),
+        WacomSubsystemStatusItem(
+            code = "HBRIDGE_TX",
+            stateText = if (emfSnapshot.emrCoilLocked) "PHASE-0" else "SCAN-SW",
+            detailText = "562.5K",
+            category = WacomStatusFilter.BUS_OS,
+            healthLevel = 0
         )
     )
 
@@ -288,7 +344,7 @@ fun WacomSubsystemsStatusCard(
                 ) {
                     Icon(Icons.Filled.DashboardCustomize, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Text(
-                        text = "Wacom 20-Subsystem Hardware Statuses",
+                        text = "Wacom 28-Channel Hardware Statuses",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

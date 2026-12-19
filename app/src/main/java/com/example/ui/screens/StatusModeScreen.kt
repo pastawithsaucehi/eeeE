@@ -129,6 +129,17 @@ fun StatusModeScreen(
     onGoBurstTest: () -> Unit,
     onOpenAll15TestsTab: () -> Unit,
     onOpenSubsystemHub: () -> Unit = {},
+    pressureCurveLabel: String = "Linear 1:1",
+    nibWearGrade: String = "MINT",
+    magnetRiskLevel: String = "CLEAR",
+    bestCityRaceMs: Long = 0L,
+    onGoCurveLab: () -> Unit = {},
+    onGoNibHealth: () -> Unit = {},
+    onGoMagnetMap: () -> Unit = {},
+    onGoCityRace: () -> Unit = {},
+    onGoPen3DArena: () -> Unit = {},
+    onGoPollingJitter: () -> Unit = {},
+    onGoLiveStudio: () -> Unit = {},
     basicModeEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -493,6 +504,134 @@ fun StatusModeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+
+        if (!basicModeEnabled) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, primary.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("status_v39_quick_launch_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Pro Labs & 3D Arcade Shortcuts",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        StatusBadge(text = "v3.9 SUITE", color = VioletTilt, compact = true)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TestLauncherTile(
+                            title = "Curve LUT",
+                            badge = pressureCurveLabel,
+                            icon = Icons.Filled.Tune,
+                            accent = VioletTilt,
+                            onClick = onGoCurveLab,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_curve_lab_button")
+                        )
+                        TestLauncherTile(
+                            title = "Nib Health",
+                            badge = nibWearGrade,
+                            icon = Icons.Filled.Draw,
+                            accent = secondary,
+                            onClick = onGoNibHealth,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_nib_health_button")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TestLauncherTile(
+                            title = "Magnet Map",
+                            badge = magnetRiskLevel,
+                            icon = Icons.Filled.Radar,
+                            accent = tertiary,
+                            onClick = onGoMagnetMap,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_magnet_map_button")
+                        )
+                        TestLauncherTile(
+                            title = "3D HQ Race",
+                            badge = if (bestCityRaceMs > 0L) String.format(Locale.US, "%.1fs", bestCityRaceMs / 1000.0) else "TOKYO",
+                            icon = Icons.Filled.Speed,
+                            accent = primary,
+                            onClick = onGoCityRace,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_city_race_button")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TestLauncherTile(
+                            title = "3D Pen",
+                            badge = "POSE",
+                            icon = Icons.Filled.Draw,
+                            accent = VioletTilt,
+                            onClick = onGoPen3DArena,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_3d_pen_button")
+                        )
+                        TestLauncherTile(
+                            title = "Hz & Jitter",
+                            badge = "CADENCE",
+                            icon = Icons.Filled.Speed,
+                            accent = secondary,
+                            onClick = onGoPollingJitter,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_polling_jitter_button")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TestLauncherTile(
+                            title = "Live Studio",
+                            badge = "4 BRUSHES",
+                            icon = Icons.Filled.Draw,
+                            accent = primary,
+                            onClick = onGoLiveStudio,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_studio_button")
+                        )
+                        TestLauncherTile(
+                            title = "Subsys 24",
+                            badge = "24 NODES",
+                            icon = Icons.Filled.Bolt,
+                            accent = tertiary,
+                            onClick = onOpenSubsystemHub,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("status_go_subsys_button")
+                        )
+                    }
                 }
             }
         }

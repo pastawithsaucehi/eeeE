@@ -438,6 +438,93 @@ fun TestsArenaBottomTabScreen(
                 }
             }
 
+            // Quick Launchers for v3.9 Pressure Curve, Nib Health, and Magnet Interference Mapper
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, primary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.PRESSURE_CURVE_LAB) }
+                            .testTag("suite_open_pressure_curve_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Curve LUT",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = primary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Bezier Ink Sandbox",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = secondary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, secondary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.NIB_HEALTH_LAB) }
+                            .testTag("suite_open_nib_health_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Nib Health",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = secondary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Skips, IAF & Wear",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tertiary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, tertiary.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLaunchTestMode(LabWorkspaceMode.MAGNET_INTERFERENCE_MAPPER) }
+                            .testTag("suite_open_magnet_map_button")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Magnet Map",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = tertiary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "6×8 Case EMR Warp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
             // Category Filter Row
             item {
                 Row(
